@@ -17,6 +17,7 @@ import {
   MAX_EXTRAS,
   SHORT_NAME,
   defaultSpecial,
+  guideSteps,
 } from './config';
 import {
   KDF_ITERATIONS,
@@ -33,12 +34,14 @@ import {
   toB64,
 } from './crypto';
 import { todayISO, type ISODate } from './dates';
-import { canSetSick } from './engine';
+import { canSetSick, habitActive } from './engine';
+import type { FocusMark, FocusNap } from './focus';
+import { bedInTime } from './sleep';
 import { summarizeCycle } from './history';
 import { applyMigrations } from './migrations';
 import { chestFromRoll } from './rewards';
 import { sanitizeState } from './sanitize';
-import type { Accent, AppState, CatalogItem, DayLog, ExamPeriod, Habit, HabitKind, Mood, Settings, SharedGrand, SpecialPrize, TextSize, TripMode } from './types';
+import type { Accent, AppState, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, TextSize, TripMode } from './types';
 import { deleteVault, readVault, removeLegacyPlaintext, requestPersistence, writeVault, type LockRecord, type VaultRecord } from './vault';
 
 export type Phase = 'loading' | 'setup' | 'locked' | 'unlocked';
@@ -396,19 +399,96 @@ function archive(st: AppState): AppState {
 }
 
 export const actions = {
-  /** Focus Flow: marca tu «Bloque profundo» en esos días (sin tocar lo demás). Devuelve cuántos marcó. */
-  markFromFocus(dates: ISODate[]): number {
-    if (!dates.length || snap.test) return 0;
+  /**
+   * Focus Flow: marca esos hábitos y anota las café-siestas en «Mi sueño» (sin tocar lo demás). Lo que marca queda
+   * en `focusApplied` para no volver a marcarlo si lo quitas. Devuelve cuántas cosas anotó.
+   */
+  markFromFocus(marks: FocusMark[], naps: FocusNap[] = []): number {
+    if ((!marks.length && !naps.length) || snap.test) return 0;
     update((st) => {
       const days = { ...st.days };
-      for (const d of dates) {
-        const prev = days[d] ?? { core: {}, extra: {} };
-        days[d] = { ...prev, core: { ...prev.core, estudio: true }, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      for (const m of marks) {
+        const prev = days[m.date] ?? { core: {}, extra: {} };
+        const group = m.kind === 'core' ? 'core' : 'extra';
+        days[m.date] = { ...prev, [group]: { ...prev[group], [m.habit]: true }, updatedAt: now };
       }
-      const focusApplied = [...(st.settings.focusApplied ?? []), ...dates].slice(-60);
+      for (const x of naps) {
+        const prev = days[x.date] ?? { core: {}, extra: {} };
+        const list = [...(prev.sleep?.naps ?? [])];
+        if (!list.some((y) => y.at === x.at)) list.push({ at: x.at, min: x.min, src: 'focus' });
+        list.sort((a, b) => a.at.localeCompare(b.at));
+        days[x.date] = { ...prev, sleep: { ...(prev.sleep ?? {}), naps: list }, updatedAt: now };
+      }
+      const focusApplied = [...(st.settings.focusApplied ?? []), ...marks.map((m) => m.key), ...naps.map((x) => x.key)].slice(-300);
       return { ...st, days, settings: { ...st.settings, focusApplied } };
     });
-    return dates.length;
+    return marks.length + naps.length;
+  },
+
+  /**
+   * Mi sueño: cambia la hora de dormir, de levantarte o las siestas de ese día (el día en que te levantas).
+   * Si te fuiste a la cama hasta las 00:00, «Dormir» se marca solo (no se desmarca nunca). Devuelve si lo marcó.
+   */
+  setSleep(date: ISODate, patch: Partial<Pick<SleepLog, 'bed' | 'wake' | 'naps'>>, src: 'mano' | 'auto' = 'mano'): boolean {
+    let marked = false;
+    update((st) => {
+      const prev = st.days[date] ?? { core: {}, extra: {} };
+      // Nunca se borra «sleep» (queda vacío): así una versión vieja en tu otro dispositivo no lo pierde.
+      const sleep: SleepLog = { ...(prev.sleep ?? {}), ...patch, src };
+      for (const k of ['bed', 'wake'] as const) if (!sleep[k]) delete sleep[k];
+      if (sleep.naps && !sleep.naps.length) delete sleep.naps;
+      const core = { ...prev.core };
+      const habit = st.settings.core.find((h) => h.id === 'sueno');
+      if (patch.bed && bedInTime(patch.bed) && habit && habitActive(habit, date) && !core.sueno && !prev.sick) {
+        core.sueno = true;
+        marked = true;
+      }
+      return { ...st, days: { ...st.days, [date]: { ...prev, core, sleep, updatedAt: new Date().toISOString() } } };
+    });
+    return marked;
+  },
+
+  /** Rutina guiada: empieza (o vuelve a empezar si nunca terminó un paso). */
+  startRoutine(date: ISODate, habitId: string, now = Date.now()) {
+    update((st) => {
+      const prev = st.days[date] ?? { core: {}, extra: {} };
+      const old = prev.routines?.[habitId];
+      if (old && (old.end || old.done.length)) return st;
+      return { ...st, days: { ...st.days, [date]: { ...prev, routines: { ...(prev.routines ?? {}), [habitId]: { start: now, done: [] } }, updatedAt: new Date().toISOString() } } };
+    });
+  },
+
+  /**
+   * Rutina guiada: «Listo» en el paso actual (con `alt`, la otra opción, como «Solo cara y aseo»). En el último paso
+   * la rutina termina y el hábito se marca solo. Devuelve true si terminó.
+   */
+  routineStep(date: ISODate, habitId: string, steps: number, alt = false, now = Date.now()): boolean {
+    let finished = false;
+    update((st) => {
+      const prev = st.days[date];
+      const run = prev?.routines?.[habitId];
+      if (!prev || !run || run.end) return st;
+      const i = run.done.length;
+      const next: RoutineRun = { ...run, done: [...run.done, Math.max(now, run.start)] };
+      if (alt) next.alt = [...(run.alt ?? []), i];
+      let core = prev.core;
+      let extra = prev.extra;
+      if (next.done.length >= steps) {
+        next.end = Math.max(now, run.start);
+        finished = true;
+        if (st.settings.core.some((h) => h.id === habitId)) core = { ...core, [habitId]: true };
+        else if (st.settings.extras.some((h) => h.id === habitId)) extra = { ...extra, [habitId]: true };
+      }
+      return { ...st, days: { ...st.days, [date]: { ...prev, core, extra, routines: { ...(prev.routines ?? {}), [habitId]: next }, updatedAt: new Date().toISOString() } } };
+    });
+    return finished;
+  },
+
+  /** Cambia los pasos o la hora de una rutina guiada (Ajustes). */
+  setGuide(habitId: string, guide: HabitGuide) {
+    const apply = (list: Habit[]) => list.map((h) => (h.id === habitId ? { ...h, guide, steps: guideSteps(guide) } : h));
+    updateSettings((s) => ({ ...s, core: apply(s.core), extras: apply(s.extras) }));
   },
 
   toggle(date: ISODate, kind: HabitKind, id: string) {

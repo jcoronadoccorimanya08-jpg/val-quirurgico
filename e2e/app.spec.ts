@@ -34,17 +34,18 @@ async function onboard(page: Page, { exam }: { exam: boolean }) {
   await expect(page.getByRole('heading', { name: 'Día 1 de 90' })).toBeVisible();
 }
 
-const CORE = ['Dormir 23:00 – 6:00', 'Rutina de la mañana', 'Gym', 'Bloque profundo sin celular', 'Lectura 30 min'];
+const CORE = ['Dormir: a la cama a las 23:00', 'Rutina de la mañana', 'Gym', 'Bloque profundo sin celular', 'Lectura 30 min'];
 
 test('crea el patrón, gana el día con 65% y lo protege al recargar', async ({ page }) => {
   await onboard(page, { exam: false });
-  await expect(page.getByText('Levantarte y tender la cama')).toBeVisible(); // pasos de la rutina
+  await expect(page.getByText('Tender la cama y ducha, 10 min (o solo cara y aseo)')).toBeVisible(); // pasos de la rutina
 
   for (const name of CORE) await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByLabel('Porcentaje del día')).toContainText('60');
   await expect(page.getByLabel('Porcentaje del día')).toContainText('Te falta 1 secundario');
   await page.getByRole('button', { name: /Anki/ }).click();
-  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 66%' })).toBeVisible();
+  // 60 % del núcleo + 40 % / 8 secundarios = 65 %: justo la meta.
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 65%' })).toBeVisible();
 
   // Al recargar pide el patrón; uno incorrecto no abre
   await page.reload();
@@ -278,4 +279,65 @@ test('si la app ya está instalada, lo dice', async ({ page }) => {
   });
   await page.goto('./');
   await expect(page.getByRole('status', { name: 'App instalada' })).toContainText('Ya la tienes instalada');
+});
+
+test('mañana: anotas cómo dormiste con 2 toques y haces la rutina guiada paso a paso', async ({ page }) => {
+  await onboard(page, { exam: false });
+  // Domingo 8, 6:04: la mañana.
+  await page.clock.fastForward('09:04:00');
+  await page.reload();
+  await draw(page, PATTERN);
+  await expect(page.getByRole('heading', { name: 'Día 2 de 90' })).toBeVisible();
+  const sleep = page.getByRole('region', { name: 'Mi sueño' });
+  await expect(sleep).toContainText('Anoche');
+  await sleep.getByRole('group', { name: 'Me dormí' }).getByRole('button', { name: '00:00' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '«Dormir» marcado' })).toBeVisible();
+  await sleep.getByRole('group', { name: 'Me levanté' }).getByRole('button', { name: '06:00' }).click();
+  await expect(sleep).toContainText('6 h');
+  await expect(sleep).toContainText('Te dormiste a las 00:00 y te levantaste a las 06:00');
+  await expect(page.getByRole('button', { name: /^Dormir: a la cama/ })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: '▶ Empezar rutina guiada · 31 min' }).click();
+  const run = page.getByRole('dialog', { name: 'Rutina de la mañana' });
+  await expect(run).toContainText('Tender la cama y ducha');
+  await expect(run).toContainText('Te das 10 min');
+  await page.clock.fastForward('09:00');
+  await run.getByRole('button', { name: '✓ Solo cara y aseo' }).click();
+  await expect(run).toContainText('Desayuno');
+  await expect(run).toContainText('Paso 2 de 3');
+  await page.clock.fastForward('18:00');
+  await expect(run).toContainText('Sin apuro');
+  await run.getByRole('button', { name: '✓ Listo' }).click();
+  await expect(run).toContainText('Agradecimiento y afirmaciones');
+  await page.clock.fastForward('04:00');
+  await run.getByRole('button', { name: '✓ Listo' }).click();
+  await expect(run).toContainText('Completada en 31 min');
+  await expect(run).toContainText('06:04 → 06:35');
+  await expect(run).toContainText('Solo cara y aseo');
+  await run.getByRole('button', { name: 'Listo', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Rutina de la mañana/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /Completada en 31 min · 06:04 → 06:35/ })).toBeVisible();
+
+  await page.locator('nav.nav').getByRole('button', { name: 'Avance' }).click();
+  await expect(page.getByRole('region', { name: 'Tus rutinas' })).toContainText('06:04 → 06:35 · 31 min');
+  await expect(page.getByRole('region', { name: 'Tu sueño' })).toContainText('Te faltaron 1 h');
+});
+
+test('Focus Flow: marca Bloque profundo, Lectura y Gym y anota tu café-siesta', async ({ page }) => {
+  await onboard(page, { exam: false });
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'focusflow.dias',
+      JSON.stringify({ v: 1, at: new Date().toISOString(), days: { '2026-11-07': { m: 30, meta: false, a: { lec: 20, gym: 25, anki: 3 }, nap: [{ at: '14:05', min: 20 }] } } }),
+    );
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByRole('status').filter({ hasText: 'Desde Focus Flow: ✅ Bloque profundo, Lectura y Gym · ☕ tu siesta' })).toBeVisible();
+  for (const name of ['Bloque profundo sin celular', 'Lectura 30 min', 'Gym']) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /Anki/ })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('region', { name: 'Mi sueño' })).toContainText('Siesta a las 14:05 · 20 min (Focus Flow)');
+  // Si lo quitas a mano, no vuelve.
+  await page.getByRole('button', { name: /^Gym/ }).click();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('button', { name: /^Gym/ })).toHaveAttribute('aria-pressed', 'false');
 });

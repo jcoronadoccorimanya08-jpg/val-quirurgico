@@ -2,7 +2,10 @@ import { Icon } from '../components/Icon';
 import { Mountain } from '../components/Mountain';
 import { MoodStatsCard } from '../components/MoodPicker';
 import { ScreenHeader, SectionTitle } from '../components/ui';
-import { formatLong, formatRange, rangeDates, type ISODate } from '../lib/dates';
+import { SLEEP_TARGET_MIN } from '../lib/config';
+import { formatLong, formatRange, rangeDates, weekdayShort, type ISODate } from '../lib/dates';
+import { routineHistory } from '../lib/routine';
+import { hm, pctBySleep, sleepWeek } from '../lib/sleep';
 import { allSegmentProgress, cycleEnd, cycleStats, dailySeries, dayPct, habitLabel, habitStats, isWon, lastPlayableDay, moodStats } from '../lib/engine';
 import { OTHER_NAME, VICTORY_PCT, teamFor } from '../lib/team';
 import type { AppState } from '../lib/types';
@@ -153,6 +156,9 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
         <MoodStatsCard stats={moodStats(s, state.days, today < s.startDate ? [] : rangeDates(s.startDate, lastPlayableDay(s, today)))} unit="tu porcentaje" />
       </section>
 
+      <SleepStats state={state} today={today} />
+      <RoutineStats state={state} today={today} />
+
       <SectionTitle>Núcleo</SectionTitle>
       <section className="card">
         {core.map((h) => (
@@ -209,6 +215,87 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+/** Tu sueño: las últimas 7 noches, el promedio, lo que te faltó para 7 h y si dormir bien te ayuda a ganar el día. */
+function SleepStats({ state, today }: { state: AppState; today: ISODate }) {
+  const s = state.settings;
+  const w = sleepWeek(state.days, today);
+  if (!w.nights && !w.naps) return null;
+  const max = Math.max(9 * 60, ...w.list.map((x) => (x.min ?? 0) + x.nap));
+  const cmp = today >= s.startDate ? pctBySleep(state.days, s.startDate, lastPlayableDay(s, today), (d) => dayPct(s, state.days, d)) : null;
+  return (
+    <>
+      <SectionTitle aside={w.avg !== null ? `promedio ${hm(w.avg)}` : undefined}>Tu sueño</SectionTitle>
+      <section className="card" aria-label="Tu sueño">
+        <div className="sleep-bars" role="img" aria-label="Horas que dormiste cada noche de esta semana">
+          {w.list.map((x) => (
+            <div key={x.date} className="sleep-bar" title={x.min !== null ? `${formatLong(x.date)}: ${hm(x.min)}` : formatLong(x.date)}>
+              <div>
+                {x.min !== null && <i className={x.min < SLEEP_TARGET_MIN - 60 ? 'short' : ''} style={{ height: `${(x.min / max) * 100}%` }} />}
+                {x.nap > 0 && <i className="nap" style={{ height: `${(x.nap / max) * 100}%` }} />}
+              </div>
+              <span>{weekdayShort(x.date)}</span>
+            </div>
+          ))}
+        </div>
+        <p className="fine" style={{ textAlign: 'left' }}>
+          {w.nights ? (
+            <>
+              Esta semana dormiste <b>{hm(w.avg ?? 0)}</b> por noche{w.bedAvg ? `, a la cama a las ${w.bedAvg} en promedio` : ''}.{' '}
+              {w.debt > 0 ? (
+                <>
+                  Te faltaron <b>{hm(w.debt)}</b> para llegar a 7 h cada noche{w.naps ? ` (las siestas sumaron ${hm(w.naps)})` : ''}. Como te levantas a las 6, lo que más ayuda es acostarte antes.
+                </>
+              ) : (
+                'Llegaste a 7 h todas las noches que anotaste. 💪'
+              )}
+            </>
+          ) : (
+            `Siestas: ${hm(w.naps)} esta semana.`
+          )}
+        </p>
+        {cmp && (
+          <p className="fine" style={{ textAlign: 'left' }}>
+            Los días después de dormir 6 h o más, tu promedio es <b>{cmp.rested} %</b>; después de dormir menos, <b>{cmp.tired} %</b>.
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** Tus rutinas guiadas de la última semana: a qué hora empezaste y cuánto tardaste. */
+function RoutineStats({ state, today }: { state: AppState; today: ISODate }) {
+  const s = state.settings;
+  const list = [...s.core, ...s.extras].filter((h) => h.guide).map((h) => ({ h, hist: routineHistory(state.days, h.id, h.guide!, today) }));
+  if (!list.some((x) => x.hist.length)) return null;
+  return (
+    <>
+      <SectionTitle aside="última semana">Tus rutinas</SectionTitle>
+      <section className="card" aria-label="Tus rutinas">
+        {list
+          .filter((x) => x.hist.length)
+          .map(({ h, hist }) => (
+            <div key={h.id} className="stack" style={{ marginBottom: 12 }}>
+              <b>
+                {h.name} · pensabas a las {h.guide!.at}
+              </b>
+              <ul className="routine-hist">
+                {hist.map(({ date, sum }) => (
+                  <li key={date}>
+                    <span>{formatLong(date)}</span>
+                    <span>
+                      {sum.from} → {sum.to} · {sum.total} min
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+      </section>
     </>
   );
 }

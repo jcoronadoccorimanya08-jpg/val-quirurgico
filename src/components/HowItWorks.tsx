@@ -8,7 +8,11 @@ import { Icon } from './Icon';
 export const WHATS_NEW = {
   version: __APP_VERSION__,
   items: [
-    '✅ Con Focus Flow (tu app de estudio): si estudias un bloque de 25 min o más, tu «Bloque profundo» se marca solo. Abre Focus Flow en este teléfono para que se pase.',
+    '☀️ Rutina guiada: un paso a la vez y solo «Listo». Al final ves «Completada en X min» con la hora.',
+    '😴 Mi sueño: con 3 toques anotas cómo dormiste; si te acostaste hasta las 00:00, «Dormir» se marca solo.',
+    '🌙 Nueva «Rutina de la noche» (secundario).',
+    '✅ Desde Focus Flow se marcan solos Bloque profundo, Lectura, Gym, Lectura de la U, Meditar y Anki, y tu café-siesta.',
+    '📖 Quedó claro: la Lectura del núcleo es tu libro; la de la U va aparte (en exámenes vale para el núcleo).',
   ],
 };
 
@@ -47,6 +51,21 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
               <b>Modo viaje</b> (Ajustes → Ciclo): esas fechas solo cuentan los hábitos que elijas, con la meta que pongas. Los demás ni suman ni restan.
             </li>
             <li>Márcalo cada noche. Si un día se te pasó, vuelve atrás con la flecha y corrígelo.</li>
+          </ul>
+        </section>
+
+        <section className="card">
+          <div className="card-title">Tu mañana, tu noche y tu sueño</div>
+          <ul>
+            <li>
+              <b>Rutina guiada:</b> un paso a la vez y solo «Listo». Si te pasas del tiempo, igual cuenta: es un hábito, no un examen. Al terminar se marca sola y ves «Completada en X min» con la hora, para compararla después en Avance.
+            </li>
+            <li>
+              <b>Mi sueño:</b> va en el día en que te levantas. Con 3 toques (me dormí, me levanté, siesta) ves tus horas. Como siempre te levantas a las 6, «Dormir» se cumple por la hora de acostarte: si fue hasta las 00:00, se marca solo.
+            </li>
+            <li>
+              <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15), Gym (20), Lectura de la U (15), Meditar (10) y Anki (10), y anota tu café-siesta. Lo que quitas a mano no vuelve.
+            </li>
           </ul>
         </section>
 

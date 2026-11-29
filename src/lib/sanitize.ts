@@ -2,12 +2,62 @@
 import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_WEEK, SICK_ITEMS } from './config';
 import { isValidISODate } from './dates';
 import { isAccent, isTextSize, isTheme } from './look';
-import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, Mood, Redemption, Settings, SharedGrand, SpecialPrize, Theme, TripMode } from './types';
+import { isHHMM } from './sleep';
+import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, Redemption, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, Theme, TripMode } from './types';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' ? v.trim().slice(0, max) : null);
 const num = (v: unknown, min: number, max: number, def: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : def;
+
+function guide(v: unknown): HabitGuide | undefined {
+  if (!isObj(v) || !Array.isArray(v.steps)) return undefined;
+  const steps = v.steps
+    .filter(isObj)
+    .map((x) => {
+      const name = str(x.name, 80);
+      const alt = str(x.alt, 60);
+      return name ? { name, min: Math.round(num(x.min, 1, 120, 5)), ...(alt ? { alt } : {}) } : null;
+    })
+    .filter((x): x is HabitGuide['steps'][number] => x !== null)
+    .slice(0, 10);
+  if (!steps.length) return undefined;
+  return { at: isHHMM(v.at) ? v.at : '06:00', steps };
+}
+
+function routines(v: unknown): Record<string, RoutineRun> | undefined {
+  if (!isObj(v)) return undefined;
+  const out: Record<string, RoutineRun> = {};
+  for (const [id, r] of Object.entries(v).slice(0, 6)) {
+    if (!/^[a-z0-9-]{1,40}$/i.test(id) || !isObj(r) || typeof r.start !== 'number' || !Number.isFinite(r.start)) continue;
+    const done = Array.isArray(r.done) ? r.done.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x >= (r.start as number)).slice(0, 10) : [];
+    const run: RoutineRun = { start: r.start, done };
+    if (Array.isArray(r.alt)) {
+      const alt = r.alt.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < 10);
+      if (alt.length) run.alt = [...new Set(alt)];
+    }
+    if (typeof r.end === 'number' && Number.isFinite(r.end) && r.end >= r.start) run.end = r.end;
+    out[id] = run;
+  }
+  return out;
+}
+
+function sleep(v: unknown): SleepLog | undefined {
+  if (!isObj(v)) return undefined;
+  const out: SleepLog = {};
+  if (isHHMM(v.bed)) out.bed = v.bed;
+  if (isHHMM(v.wake)) out.wake = v.wake;
+  if (Array.isArray(v.naps)) {
+    const naps = v.naps
+      .filter(isObj)
+      .filter((x) => isHHMM(x.at))
+      .map((x): Nap => ({ at: x.at as string, min: Math.round(num(x.min, 1, 240, 20)), ...(x.src === 'focus' ? { src: 'focus' as const } : {}) }))
+      .slice(0, 6);
+    if (naps.length) out.naps = naps;
+  }
+  if (v.src === 'auto' || v.src === 'mano') out.src = v.src;
+  return out;
+}
 
 function habits(v: unknown, withMin: boolean): Habit[] {
   if (!Array.isArray(v)) return [];
@@ -27,6 +77,8 @@ function habits(v: unknown, withMin: boolean): Habit[] {
       const steps = item.steps.map((x) => str(x, 100)).filter((x): x is string => Boolean(x)).slice(0, 8);
       if (steps.length) h.steps = steps;
     }
+    const g = guide(item.guide);
+    if (g) h.guide = g;
     if (Array.isArray(item.levels)) {
       const levels = item.levels
         .filter(isObj)
@@ -118,7 +170,8 @@ function settings(v: unknown): Settings | null {
     if (applied.length) s.applied = applied;
   }
   if (Array.isArray(v.focusApplied)) {
-    const fa = v.focusApplied.filter((x): x is string => isValidISODate(x)).slice(-60);
+    // «2026-11-29» (Bloque profundo), «2026-11-29:gym» o «2026-11-29:nap:14:05».
+    const fa = v.focusApplied.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}(:[a-z0-9-]{1,40}(:\d{2}:\d{2})?)?$/.test(x) && isValidISODate(x.slice(0, 10))).slice(-300);
     if (fa.length) s.focusApplied = fa;
   }
   return s;
@@ -173,6 +226,10 @@ export function sanitizeState(raw: unknown): AppState | null {
         day.sickDone = Object.fromEntries(Object.keys(done).filter((k) => ids.has(k)).map((k) => [k, true]));
       }
       if (typeof log.mood === 'number' && Number.isInteger(log.mood) && log.mood >= 1 && log.mood <= 5) day.mood = log.mood as Mood;
+      const r = routines(log.routines);
+      if (r) day.routines = r;
+      const sl = sleep(log.sleep);
+      if (sl) day.sleep = sl;
       const u = str(log.updatedAt, 40);
       if (u) day.updatedAt = u;
       state.days[date] = day;

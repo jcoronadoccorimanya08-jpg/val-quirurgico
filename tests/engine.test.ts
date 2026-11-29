@@ -42,13 +42,17 @@ function mark(days: Days, dates: string[], core: string[], extra: string[] = [])
 }
 
 describe('hábitos por defecto', () => {
-  it('núcleo de 5 (con la rutina de la mañana y la lectura de 30 min) y 7 secundarios', () => {
+  it('núcleo de 5 (con la rutina de la mañana y la lectura de 30 min) y 8 secundarios (con la rutina de la noche)', () => {
     const s = settings();
     expect(s.core.map((h) => h.id)).toEqual(['sueno', 'rutina', 'gym', 'estudio', 'lectura30']);
-    expect(s.core[4]).toMatchObject({ name: 'Lectura 30 min', min: 'Día malo: 15 minutos.' });
-    expect(s.core[1]?.steps?.length).toBe(4);
-    expect(s.extras).toHaveLength(7);
+    expect(s.core[4]).toMatchObject({ name: 'Lectura 30 min (libro tuyo, no de la U)', min: 'Día malo: 15 minutos. En modo examen vale leer de la U.' });
+    expect(s.core[0]).toMatchObject({ name: 'Dormir: a la cama a las 23:00' });
+    expect(s.core[1]?.steps?.length).toBe(3);
+    expect(s.core[1]?.guide?.steps.map((x) => x.min)).toEqual([10, 15, 6]);
+    expect(s.extras).toHaveLength(8);
     expect(s.extras.map((h) => h.id)).toContain('lectura');
+    expect(s.extras.find((h) => h.id === 'lectura')!.name).toBe('Lectura de la U 15 min');
+    expect(s.extras.at(-1)).toMatchObject({ id: 'noche', name: 'Rutina de la noche' });
     expect(s.extras.map((h) => h.id)).not.toContain('sinapsis');
     expect(s.vacation.map((h) => h.id)).toEqual(['suenos', 'negocio']);
   });
@@ -68,7 +72,8 @@ describe('porcentaje del día (núcleo 60% / secundarios 40%, gana con 65%)', ()
 
   it('núcleo completo + 1 secundario gana', () => {
     const days = mark({}, [d], CORE, EXTRAS.slice(0, 1));
-    expect(dayPct(s, days, d)).toBeCloseTo(65.71, 1);
+    // 60 % del núcleo + 40 % / 8 secundarios = 65 %: justo la meta.
+    expect(dayPct(s, days, d)).toBeCloseTo(65, 5);
     expect(isWon(s, days, d)).toBe(true);
   });
 
@@ -83,14 +88,14 @@ describe('porcentaje del día (núcleo 60% / secundarios 40%, gana con 65%)', ()
     expect(dayPct(s, mark({}, [d], CORE.slice(0, 1)), d)).toBeCloseTo(12, 5);
   });
 
-  it('4 del núcleo necesitan 3 secundarios; 3 del núcleo necesitan 6', () => {
-    expect(isWon(s, mark({}, [d], CORE.slice(0, 4), EXTRAS.slice(0, 2)), d)).toBe(false);
-    expect(isWon(s, mark({}, [d], CORE.slice(0, 4), EXTRAS.slice(0, 3)), d)).toBe(true);
+  it('4 del núcleo necesitan 4 secundarios; 3 del núcleo necesitan 6', () => {
+    expect(isWon(s, mark({}, [d], CORE.slice(0, 4), EXTRAS.slice(0, 3)), d)).toBe(false);
+    expect(isWon(s, mark({}, [d], CORE.slice(0, 4), EXTRAS.slice(0, 4)), d)).toBe(true);
     expect(isWon(s, mark({}, [d], CORE.slice(0, 3), EXTRAS.slice(0, 5)), d)).toBe(false);
     expect(isWon(s, mark({}, [d], CORE.slice(0, 3), EXTRAS.slice(0, 6)), d)).toBe(true);
   });
 
-  it('2 del núcleo no ganan ni con los 7 secundarios', () => {
+  it('2 del núcleo no ganan ni con los 8 secundarios', () => {
     expect(isWon(s, mark({}, [d], CORE.slice(0, 2), EXTRAS), d)).toBe(false);
     expect(isWon(s, mark({}, [d], CORE.slice(0, 3), EXTRAS), d)).toBe(true);
   });
@@ -179,7 +184,7 @@ describe('estadísticas', () => {
     expect(series).toHaveLength(2);
     expect(series[0]!.won).toBe(true);
     expect(series[1]!.pct).toBeCloseTo(24, 5);
-    expect(series[1]!.avg7).toBeCloseTo((65.714 + 24) / 2, 1);
+    expect(series[1]!.avg7).toBeCloseTo((65 + 24) / 2, 1);
   });
 
   it('antes y después del ciclo', () => {

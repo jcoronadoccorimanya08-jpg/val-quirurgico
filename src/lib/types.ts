@@ -6,6 +6,22 @@ export interface HabitLevel {
   name: string;
 }
 
+/** Un paso de una rutina guiada: lo que haces, los minutos que te das y, si quieres, otra forma de hacerlo. */
+export interface RoutineStep {
+  name: string;
+  /** Minutos que te das (si te pasas, igual cuenta: es un hábito, no un examen). */
+  min: number;
+  /** Otra opción que también vale (por ejemplo, «Solo cara y aseo» si hace frío). */
+  alt?: string;
+}
+
+/** Rutina guiada (desde la 3.11): un paso a la vez, solo con «Listo». */
+export interface HabitGuide {
+  /** A qué hora piensas empezar («06:00»), para comparar después. */
+  at: string;
+  steps: RoutineStep[];
+}
+
 export interface Habit {
   /** Identificador estable: el historial se guarda con este id, aunque cambie el nombre. */
   id: string;
@@ -14,6 +30,8 @@ export interface Habit {
   min?: string;
   /** Pasos que se muestran como guía (por ejemplo, la rutina de la mañana). */
   steps?: string[];
+  /** Rutina guiada (pasos con minutos). Si está, se puede hacer paso a paso. */
+  guide?: HabitGuide;
   levels?: HabitLevel[];
   /** Desde qué día cuenta (se agregó con el ciclo en marcha): los días anteriores no cambian. */
   since?: ISODate;
@@ -87,8 +105,11 @@ export interface Settings {
   trip?: TripMode | null;
   /** Cambios de una sola vez que ya se aplicaron a tus datos (para no repetirlos). */
   applied?: string[];
-  /** Días en que Focus Flow ya marcó tu «Bloque profundo» (para no volver a marcarlo si lo quitas). */
-  focusApplied?: ISODate[];
+  /**
+   * Lo que Focus Flow ya marcó, para no volver a marcarlo si lo quitas a mano: «2026-11-29» (Bloque profundo,
+   * como en la 3.10), «2026-11-29:gym» (un hábito) o «2026-11-29:nap:14:05» (una siesta).
+   */
+  focusApplied?: string[];
   /** Bs que suma al fondo cada semana ganada. */
   fundPerWeek: number;
   catalog: CatalogItem[];
@@ -110,6 +131,37 @@ export interface Settings {
 /** Ánimo del día: 1 = muy mal … 5 = muy bien. */
 export type Mood = 1 | 2 | 3 | 4 | 5;
 
+/** Una rutina hecha (o en curso) ese día. Las horas van en milisegundos. */
+export interface RoutineRun {
+  start: number;
+  /** Cuándo tocaste «Listo» en cada paso, en orden. */
+  done: number[];
+  /** Pasos que hiciste con la otra opción (por su número, desde 0). */
+  alt?: number[];
+  /** Cuándo terminaste todo. */
+  end?: number;
+}
+
+/** Una siesta: a qué hora empezó y cuántos minutos. */
+export interface Nap {
+  at: string;
+  min: number;
+  /** Vino de la café-siesta de Focus Flow. */
+  src?: 'focus';
+}
+
+/**
+ * Mi sueño (desde la 3.11). Va en el día en que te levantas: «bed» es la hora en que te dormiste la noche
+ * anterior (o pasada la medianoche) y «wake» la hora en que te levantaste. Las siestas son de ese día.
+ */
+export interface SleepLog {
+  bed?: string;
+  wake?: string;
+  naps?: Nap[];
+  /** «auto»: lo calculó Rachas con la pantalla; «mano»: lo pusiste tú. */
+  src?: 'auto' | 'mano';
+}
+
 export interface DayLog {
   core: Record<string, boolean>;
   extra: Record<string, boolean>;
@@ -119,6 +171,9 @@ export interface DayLog {
   sick?: boolean;
   sickDone?: Record<string, boolean>;
   mood?: Mood;
+  /** Rutinas guiadas de ese día, por id del hábito («rutina», «noche»). */
+  routines?: Record<string, RoutineRun>;
+  sleep?: SleepLog;
   updatedAt?: string;
 }
 

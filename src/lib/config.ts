@@ -1,5 +1,5 @@
 import { addDays, type ISODate } from './dates';
-import type { CatalogItem, ExamPeriod, Habit, SpecialPrize } from './types';
+import type { CatalogItem, ExamPeriod, Habit, HabitGuide, SpecialPrize } from './types';
 
 export const APP_NAME = 'Val quirúrgico';
 export const SHORT_NAME = 'Val Q';
@@ -12,23 +12,63 @@ export const DEFAULT_FUND_PER_WEEK = 100;
 export const MAX_EXTRAS = 12;
 export const AUTOLOCK_OPTIONS = [0, 1, 5] as const;
 
+/** Rutina de la mañana guiada (3.11): unos 31 minutos. */
+export const MORNING_GUIDE: HabitGuide = {
+  at: '06:00',
+  steps: [
+    { name: 'Tender la cama y ducha', min: 10, alt: 'Solo cara y aseo' },
+    { name: 'Desayuno', min: 15 },
+    { name: 'Agradecimiento y afirmaciones', min: 6 },
+  ],
+};
+
+/** Rutina de la noche guiada (3.11). */
+export const NIGHT_GUIDE: HabitGuide = {
+  at: '23:00',
+  steps: [
+    { name: 'Pendientes de mañana (en Mi Diario)', min: 3 },
+    { name: 'Mochila lista', min: 5 },
+    { name: 'Celular a cargar lejos de la cama', min: 1 },
+    { name: 'Repasar lo difícil', min: 10 },
+  ],
+};
+
+/** Los pasos en texto (para verlos en la lista sin abrir la rutina). */
+export const guideSteps = (g: HabitGuide): string[] => g.steps.map((x) => `${x.name}, ${x.min} min${x.alt ? ` (o ${x.alt.charAt(0).toLowerCase()}${x.alt.slice(1)})` : ''}`);
+
+export const SLEEP_NAME = 'Dormir: a la cama a las 23:00';
+export const SLEEP_MIN = 'Día malo: a la cama antes de las 00:00 (igual te levantas a las 6). La siesta se anota aparte.';
+export const READING_NAME = 'Lectura 30 min (libro tuyo, no de la U)';
+export const READING_MIN = 'Día malo: 15 minutos. En modo examen vale leer de la U.';
+export const READING_U_NAME = 'Lectura de la U 15 min';
+
 export const DEFAULT_CORE: Habit[] = [
-  { id: 'sueno', name: 'Dormir 23:00 – 6:00', min: 'Día malo: acostarte antes de las 00:00 y dormir 7 h.' },
+  { id: 'sueno', name: SLEEP_NAME, min: SLEEP_MIN },
   {
     id: 'rutina',
     name: 'Rutina de la mañana',
     min: 'Día malo: levantarte a tu hora y tender la cama.',
-    steps: [
-      'Levantarte y tender la cama',
-      'Aseo y uniforme (ducha de 5 min; cara, dientes y barba)',
-      'Cocinar y comer tu desayuno',
-      'Agradecimiento y afirmaciones en el camino',
-    ],
+    steps: guideSteps(MORNING_GUIDE),
+    guide: MORNING_GUIDE,
   },
   { id: 'gym', name: 'Gym', min: 'Día malo: 20 minutos, aunque sea lo básico.' },
   { id: 'estudio', name: 'Bloque profundo sin celular', min: 'Día malo: un bloque de 25 minutos.' },
-  { id: 'lectura30', name: 'Lectura 30 min', min: 'Día malo: 15 minutos.' },
+  { id: 'lectura30', name: READING_NAME, min: READING_MIN },
 ];
+
+/** Rutina de la noche: secundario (3.11). */
+export const NIGHT_HABIT: Habit = { id: 'noche', name: 'Rutina de la noche', steps: guideSteps(NIGHT_GUIDE), guide: NIGHT_GUIDE };
+
+// ---------- Mi sueño ----------
+
+/** Horas que tu cuerpo necesita por noche (para la «falta de sueño» de la semana). */
+export const SLEEP_TARGET_MIN = 7 * 60;
+/** Para cumplir «Dormir» (día malo): a la cama hasta esta hora. */
+export const BED_LIMIT = '00:00';
+export const BED_CHIPS = ['22:30', '23:00', '23:30', '00:00', '00:30', '01:00', '01:30', '02:00'] as const;
+export const WAKE_CHIPS = ['05:30', '06:00', '06:30', '07:00'] as const;
+export const NAP_AT_CHIPS = ['13:00', '14:00', '15:00', '16:00'] as const;
+export const NAP_MIN_CHIPS = [10, 20, 30, 45, 60] as const;
 
 /** Modo enfermo: el día se reduce a estos mínimos; si haces todos, el día se gana. */
 export const SICK_ITEMS = [
@@ -52,14 +92,14 @@ export const SICK_ITEMS = [
 export const SICK_MAX_DAYS = 3;
 
 /** El quinto hábito del núcleo (se agregó con el ciclo en marcha). */
-export const READING_CORE: Habit = { id: 'lectura30', name: 'Lectura 30 min', min: 'Día malo: 15 minutos.' };
+export const READING_CORE: Habit = { id: 'lectura30', name: READING_NAME, min: READING_MIN };
 
 export const DEFAULT_EXTRAS: Habit[] = [
   { id: 'anki', name: 'Anki (10–20 min)' },
   { id: 'atrium', name: 'Un caso en Atrium' },
   { id: 'ajedrez', name: 'Una partida de ajedrez' },
   { id: 'sudoku', name: 'Un sudoku' },
-  { id: 'lectura', name: 'Lectura de la U (cualquier tema)' },
+  { id: 'lectura', name: READING_U_NAME },
   { id: 'diario', name: 'Diario del día' },
   {
     id: 'meditar',
@@ -69,6 +109,7 @@ export const DEFAULT_EXTRAS: Habit[] = [
       { fromWeek: 2, name: 'Meditar 15 min' },
     ],
   },
+  NIGHT_HABIT,
 ];
 
 export const DEFAULT_VACATION: Habit[] = [

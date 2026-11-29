@@ -3,6 +3,7 @@ import { SyncCard } from '../components/SyncCard';
 import { syncCardProps } from '../lib/syncSetup';
 import { HowItWorks } from '../components/HowItWorks';
 import { Icon } from '../components/Icon';
+import { RoutineEditor } from '../components/Routine';
 import { PatternPad } from '../components/PatternPad';
 import { ReportCard } from '../components/ReportCard';
 import { checkForUpdate } from '../components/UpdateBanner';
@@ -329,6 +330,12 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
             <div className="tag">Núcleo {i + 1}</div>
             <TextField value={h.name} label={`Nombre del núcleo ${i + 1}`} onCommit={(name) => name && actions.updateHabit('core', h.id, { name })} />
             <TextField value={h.min ?? ''} label={`Versión mínima del núcleo ${i + 1}`} placeholder="Versión mínima para un día malo" onCommit={(min) => actions.updateHabit('core', h.id, { min })} />
+            {h.guide && (
+              <details className="routine-details">
+                <summary>Pasos de la rutina guiada</summary>
+                <RoutineEditor habit={h} />
+              </details>
+            )}
           </div>
         ))}
       </div>
@@ -352,6 +359,14 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
         ))}
         {s.extras.length < MAX_EXTRAS && <AddExtra />}
       </div>
+      {s.extras
+        .filter((h) => h.guide)
+        .map((h) => (
+          <details key={h.id} className="routine-details card">
+            <summary>Pasos de «{h.name}»</summary>
+            <RoutineEditor habit={h} />
+          </details>
+        ))}
       <p className="fine" style={{ marginTop: 8, textAlign: 'left' }}>
         <Icon name="pause" size={13} /> guarda un hábito para vacaciones: deja de contar y su historial se conserva.
       </p>

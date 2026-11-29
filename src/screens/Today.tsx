@@ -6,6 +6,9 @@ import { HowItWorks, WhatsNewBanner } from "../components/HowItWorks";
 import { InstallCard } from "../components/InstallCard";
 import { WidgetHint } from "../components/WidgetHint";
 import { MoodPicker } from "../components/MoodPicker";
+import { RoutineLine, RoutineOverlay } from "../components/Routine";
+import { SleepCard } from "../components/SleepCard";
+import { laPazHour } from "../lib/routine";
 import { SectionTitle } from "../components/ui";
 import { WeekCard } from "../components/WeekCard";
 import { APP_NAME, LEMA, SICK_ITEMS, SICK_MAX_DAYS } from "../lib/config";
@@ -113,6 +116,24 @@ export function TodayScreen({
   const sickLeft = SICK_ITEMS.length - sickCount(state.days, selected);
   const canSick = canSetSick(state.days, selected);
   const [help, setHelp] = useState(false);
+  // Rutina guiada abierta (id del hábito).
+  const [runner, setRunner] = useState<string | null>(null);
+  const runnerHabit = runner
+    ? [...s.core, ...s.extras].find((h) => h.id === runner && h.guide)
+    : undefined;
+  const routines = state.days[selected]?.routines ?? {};
+  const hour = laPazHour();
+  const morningHabit = s.core.find((h) => h.id === "rutina" && h.guide);
+  const nightHabit = s.extras.find((h) => h.id === "noche" && h.guide);
+  // En la mañana de hoy: primero cómo dormiste y tu rutina, arriba de todo.
+  const morning =
+    selected === today && hour >= 4 && hour < 12 && Boolean(morningHabit);
+  const evening =
+    selected === today &&
+    (hour >= 20 || hour < 4) &&
+    Boolean(nightHabit) &&
+    !routines.noche?.end &&
+    habitActive(nightHabit!, selected);
 
   const onToggle = (kind: HabitKind, id: string) => {
     if (!editable) return;
@@ -274,6 +295,47 @@ export function TodayScreen({
             >
               Volver a hoy
             </button>
+          )}
+
+          {morning && (
+            <>
+              <SleepCard
+                date={selected}
+                today={today}
+                log={state.days[selected]?.sleep}
+                editable={editable}
+              />
+              {!routines.rutina?.end && (
+                <section className="card hello-card" aria-label="Tu rutina">
+                  <span className="card-title">☀️ Buenos días</span>
+                  <p className="fine">
+                    {morningHabit!.guide!.steps.map((x) => x.name).join(" · ")}
+                  </p>
+                  <RoutineLine
+                    habit={morningHabit!}
+                    run={routines.rutina}
+                    date={selected}
+                    today={today}
+                    onOpen={() => setRunner("rutina")}
+                  />
+                </section>
+              )}
+            </>
+          )}
+          {evening && (
+            <section className="card hello-card" aria-label="Tu rutina de la noche">
+              <span className="card-title">🌙 Tu rutina de la noche</span>
+              <p className="fine">
+                {nightHabit!.guide!.steps.map((x) => x.name).join(" · ")}
+              </p>
+              <RoutineLine
+                habit={nightHabit!}
+                run={routines.noche}
+                date={selected}
+                today={today}
+                onOpen={() => setRunner("noche")}
+              />
+            </section>
           )}
 
           <section
@@ -453,8 +515,8 @@ export function TodayScreen({
               {s.core.map((h) => {
                 const on = isDone(state.days, selected, "core", h.id);
                 return (
+                  <div key={h.id} className="habit-wrap">
                   <button
-                    key={h.id}
                     type="button"
                     className={`habit ${countsHabit(h.id) ? "" : "off"}`}
                     aria-pressed={on}
@@ -492,6 +554,17 @@ export function TodayScreen({
                       </small>
                     </span>
                   </button>
+                  {h.guide && !(morning && h.id === "rutina" && !routines.rutina?.end) && (
+                    <RoutineLine
+                      habit={h}
+                      run={routines[h.id]}
+                      date={selected}
+                      today={today}
+                      onOpen={() => setRunner(h.id)}
+                      compact
+                    />
+                  )}
+                  </div>
                 );
               })}
 
@@ -519,8 +592,8 @@ export function TodayScreen({
                         today,
                       );
                       return (
+                        <div key={h.id} className="row-wrap">
                         <button
-                          key={h.id}
                           type="button"
                           className={`row ${countsHabit(h.id) ? "" : "off"}`}
                           aria-pressed={on}
@@ -541,12 +614,32 @@ export function TodayScreen({
                                 : ""}
                           </span>
                         </button>
+                        {h.guide && !(evening && h.id === "noche") && (
+                          <RoutineLine
+                            habit={h}
+                            run={routines[h.id]}
+                            date={selected}
+                            today={today}
+                            onOpen={() => setRunner(h.id)}
+                      compact
+                          />
+                        )}
+                        </div>
                       );
                     })}
                   </div>
                 </>
               )}
             </>
+          )}
+
+          {!morning && (
+            <SleepCard
+              date={selected}
+              today={today}
+              log={state.days[selected]?.sleep}
+              editable={editable}
+            />
           )}
 
           <MoodPicker
@@ -565,6 +658,14 @@ export function TodayScreen({
         </>
       )}
       {help && <HowItWorks s={s} onClose={() => setHelp(false)} />}
+      {runnerHabit && (
+        <RoutineOverlay
+          habit={runnerHabit}
+          run={routines[runnerHabit.id]}
+          date={selected}
+          onClose={() => setRunner(null)}
+        />
+      )}
     </>
   );
 }

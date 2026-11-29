@@ -8,7 +8,7 @@ import { canShareFiles, downloadBackupText, serializeBackup, shareBackupText } f
 import { allSegmentProgress, lastPlayableDay, weeklyPcts } from './lib/engine';
 import { toast } from './lib/feedback';
 import { useMediaQuery, useToday } from './lib/hooks';
-import { focusDatesToMark, readFocusDays } from './lib/focus';
+import { focusMarks, marksText, readFocusDays } from './lib/focus';
 import { applyLook, readLook, type Look } from './lib/look';
 import { pendingChests, specialStatus } from './lib/rewards';
 import { actions, currentBackup, getState, lock, onSaveError, useStore } from './lib/store';
@@ -89,14 +89,17 @@ export function App() {
     if (phase === 'unlocked') void sync.syncNow();
   }, [phase]);
 
-  // Focus Flow (en este teléfono): si estudiaste un bloque de 25 min o más, tu «Bloque profundo» se marca solo.
+  // Focus Flow (en este teléfono): lo que hiciste ahí se marca solo aquí (Bloque profundo, Lectura, Gym, Anki…)
+  // y tus café-siestas quedan en «Mi sueño».
   useEffect(() => {
     if (phase !== 'unlocked') return;
     const apply = () => {
       const st = getState();
       if (!st || document.visibilityState !== 'visible') return;
-      const n = actions.markFromFocus(focusDatesToMark(st, readFocusDays(), today));
-      if (n) toast(n === 1 ? '✅ Bloque profundo marcado desde Focus Flow' : `✅ Bloque profundo marcado en ${n} días desde Focus Flow`, 'reward');
+      const { marks, naps } = focusMarks(st, readFocusDays(), today);
+      if (!actions.markFromFocus(marks, naps)) return;
+      const what = [marks.length ? `✅ ${marksText(marks)}` : '', naps.length ? '☕ tu siesta en «Mi sueño»' : ''].filter(Boolean).join(' · ');
+      toast(`Desde Focus Flow: ${what}`, 'reward');
     };
     apply();
     document.addEventListener('visibilitychange', apply);
