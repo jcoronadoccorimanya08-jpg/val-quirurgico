@@ -341,3 +341,44 @@ test('Focus Flow: marca Bloque profundo, Lectura y Gym y anota tu café-siesta',
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('button', { name: /^Gym/ })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('con Rachas: el sueño llega solo, lo confirmas con un toque y Rachas recibe las horas de los avisos', async ({ page }) => {
+  await onboard(page, { exam: false });
+  await page.clock.fastForward('09:04:00');
+  await page.reload();
+  await draw(page, PATTERN);
+  await expect(page.getByRole('heading', { name: 'Día 2 de 90' })).toBeVisible();
+  // Como lo hace Chrome desde la app Rachas: un canal con un puerto.
+  await page.evaluate(() => {
+    const ch = new MessageChannel();
+    const w = window as unknown as { __got: string[]; __rachas: MessagePort };
+    w.__got = [];
+    w.__rachas = ch.port2;
+    ch.port2.onmessage = (m) => w.__got.push(String(m.data));
+    window.dispatchEvent(new MessageEvent('message', { origin: `android-app://${location.host}`, ports: [ch.port1] }));
+    ch.port2.postMessage('rachas:hola');
+    ch.port2.postMessage(JSON.stringify({ v: 1, app: 'rachas', kind: 'sueno', acceso: true, noches: [{ d: '2026-11-08', bed: '00:30', wake: '06:00', wakes: 1 }], siestas: [] }));
+  });
+  const sleep = page.getByRole('region', { name: 'Mi sueño' });
+  await expect(sleep).toContainText('Rachas calculó: te dormiste a las 00:30 y te levantaste a las 06:00 (5 h 30 min)');
+  await sleep.getByRole('button', { name: '✓ Está bien' }).click();
+  await expect(sleep).toContainText('5 h 30 min');
+  await expect(sleep).toContainText('lo calculó Rachas');
+  await expect(sleep).not.toContainText('Rachas calculó');
+  const avisos = () => page.evaluate(() => (window as unknown as { __got: string[] }).__got.filter((x) => x.includes('"kind":"avisos"')).map((x) => JSON.parse(x)));
+  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ manana: '06:05', noche: '23:00', cama: '23:30' });
+  await page.locator('nav.nav').getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('switch', { name: '😴 A la cama' }).click();
+  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ cama: null, manana: '06:05' });
+});
+
+test('sin permiso en Rachas: te ofrece activar el sueño automático', async ({ page }) => {
+  await onboard(page, { exam: false });
+  await page.evaluate(() => {
+    const ch = new MessageChannel();
+    window.dispatchEvent(new MessageEvent('message', { origin: `android-app://${location.host}`, ports: [ch.port1] }));
+    ch.port2.postMessage(JSON.stringify({ v: 1, app: 'rachas', kind: 'sueno', acceso: false }));
+  });
+  const sleep = page.getByRole('region', { name: 'Mi sueño' });
+  await expect(sleep.getByRole('link', { name: 'Activar en Ajustes del celular' })).toHaveAttribute('href', /^intent:\/\/sueno#Intent;scheme=rachas;package=io\.github\.jcoronadoccorimanya08\.rachas;end$/);
+});

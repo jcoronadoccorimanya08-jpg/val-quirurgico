@@ -32,6 +32,16 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
       return { ...h, guide: guides.get(h.id) };
     });
   const settings = { ...remote.settings, core: fix(remote.settings.core), extras: fix(remote.settings.extras), vacation: fix(remote.settings.vacation) };
+  if (!settings.avisos && s.avisos) {
+    settings.avisos = s.avisos;
+    touched = true;
+  }
+  const seenBefore = remote.settings.sleepSeen ?? [];
+  const seen = [...new Set([...seenBefore, ...(s.sleepSeen ?? [])])];
+  if (seen.length !== seenBefore.length) {
+    settings.sleepSeen = seen.slice(-60);
+    touched = true;
+  }
   const before = remote.settings.focusApplied ?? [];
   const fa = [...new Set([...before, ...(s.focusApplied ?? [])])];
   if (fa.length !== before.length) {

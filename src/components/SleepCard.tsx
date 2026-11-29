@@ -7,8 +7,10 @@ import { BED_CHIPS, NAP_AT_CHIPS, NAP_MIN_CHIPS, WAKE_CHIPS } from '../lib/confi
 import { addDays, weekdayShort, type ISODate } from '../lib/dates';
 import { haptic, toast } from '../lib/feedback';
 import { hm, isHHMM, napMinutes, nightMinutes } from '../lib/sleep';
+import { napKey, nightKey, proposals } from '../lib/autoSleep';
 import { actions } from '../lib/store';
 import type { SleepLog } from '../lib/types';
+import { SLEEP_PERMISSION_URL, useAutoSleep, useBridgeStatus } from '../lib/widget';
 
 function Chips({ label, chips, value, disabled, onPick }: { label: string; chips: readonly string[]; value?: string; disabled: boolean; onPick: (v: string) => void }) {
   const [other, setOther] = useState(false);
@@ -43,7 +45,10 @@ function Chips({ label, chips, value, disabled, onPick }: { label: string; chips
   );
 }
 
-export function SleepCard({ date, today, log, editable }: { date: ISODate; today: ISODate; log: SleepLog | undefined; editable: boolean }) {
+export function SleepCard({ date, today, log, editable, seen = [] }: { date: ISODate; today: ISODate; log: SleepLog | undefined; editable: boolean; seen?: string[] }) {
+  const auto = useAutoSleep();
+  const bridge = useBridgeStatus();
+  const prop = proposals(auto, date, log, seen);
   const filled = Boolean(log?.bed && log?.wake);
   const [editing, setEditing] = useState(false);
   const [napAt, setNapAt] = useState<string | null>(null);
@@ -80,6 +85,56 @@ export function SleepCard({ date, today, log, editable }: { date: ISODate; today
           </button>
         )}
       </div>
+      {editable && prop.night && (
+        <div className="auto-sleep" role="group" aria-label="Lo que calculó Rachas">
+          <p>
+            📱 Rachas calculó: te dormiste a las <b>{prop.night.bed}</b> y te levantaste a las <b>{prop.night.wake}</b>
+            {nightMinutes({ bed: prop.night.bed, wake: prop.night.wake }) !== null ? ` (${hm(nightMinutes({ bed: prop.night.bed, wake: prop.night.wake })!)})` : ''}
+            {prop.night.wakes ? ` · prendiste la pantalla ${prop.night.wakes === 1 ? '1 vez' : `${prop.night.wakes} veces`} en la noche` : ''}.
+          </p>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                const marked = actions.setSleep(date, { bed: prop.night!.bed, wake: prop.night!.wake }, 'auto');
+                haptic(8);
+                toast(marked ? '😴 Anotado, y «Dormir» marcado: te fuiste a la cama a tiempo.' : '😴 Anotado.', 'success');
+              }}
+            >
+              ✓ Está bien
+            </button>
+            <button type="button" className="btn" onClick={() => actions.dismissSleep(nightKey(prop.night!))}>
+              No fue así
+            </button>
+          </div>
+        </div>
+      )}
+      {editable &&
+        prop.naps.map((n) => (
+          <div key={n.at} className="auto-sleep" role="group" aria-label={`¿Siesta a las ${n.at}?`}>
+            <p>
+              ☕ ¿Fue siesta? La pantalla estuvo apagada desde las <b>{n.at}</b> ({n.min} min).
+            </p>
+            <div className="btn-row">
+              <button type="button" className="btn primary" onClick={() => set({ naps: [...naps, { at: n.at, min: n.min }].sort((a, b) => a.at.localeCompare(b.at)) })}>
+                Sí, siesta
+              </button>
+              <button type="button" className="btn" onClick={() => actions.dismissSleep(napKey(n))}>
+                No
+              </button>
+            </div>
+          </div>
+        ))}
+      {editable && date === today && auto && !auto.acceso && (
+        <div className="auto-sleep" role="group" aria-label="Sueño automático">
+          <p>📱 <b>Sueño automático:</b> dale permiso a Rachas y se calcula solo cuándo te dormiste y cuándo te levantaste. Solo mira cuándo prendes y apagas la pantalla, nunca qué apps usas.</p>
+          <a className="btn block" href={SLEEP_PERMISSION_URL}>
+            Activar en Ajustes del celular
+          </a>
+        </div>
+      )}
+      {editable && date === today && !auto && bridge === 'off' && !filled && <p className="fine">Abre Val Q desde Rachas y tu sueño se calcula solo.</p>}
       {filled && !open && (
         <p className="sleep-line">
           Te dormiste a las <b>{log!.bed}</b> y te levantaste a las <b>{log!.wake}</b>

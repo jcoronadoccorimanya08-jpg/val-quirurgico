@@ -41,7 +41,8 @@ import { summarizeCycle } from './history';
 import { applyMigrations } from './migrations';
 import { chestFromRoll } from './rewards';
 import { sanitizeState } from './sanitize';
-import type { Accent, AppState, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, TextSize, TripMode } from './types';
+import { AVISOS_DEFAULT } from './autoSleep';
+import type { Accent, AppState, Avisos, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, TextSize, TripMode } from './types';
 import { deleteVault, readVault, removeLegacyPlaintext, requestPersistence, writeVault, type LockRecord, type VaultRecord } from './vault';
 
 export type Phase = 'loading' | 'setup' | 'locked' | 'unlocked';
@@ -483,6 +484,16 @@ export const actions = {
       return { ...st, days: { ...st.days, [date]: { ...prev, core, extra, routines: { ...(prev.routines ?? {}), [habitId]: next }, updatedAt: new Date().toISOString() } } };
     });
     return finished;
+  },
+
+  /** Avisos del celular (Rachas): la hora de cada uno o null para apagarlo. */
+  setAvisos(patch: Partial<Avisos>) {
+    updateSettings((s) => ({ ...s, avisos: { ...(s.avisos ?? AVISOS_DEFAULT), ...patch } }));
+  },
+
+  /** «No» a lo que propuso Rachas para «Mi sueño»: no se vuelve a preguntar. */
+  dismissSleep(key: string) {
+    updateSettings((s) => ({ ...s, sleepSeen: [...(s.sleepSeen ?? []), key].slice(-60) }));
   },
 
   /** Cambia los pasos o la hora de una rutina guiada (Ajustes). */

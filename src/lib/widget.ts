@@ -24,7 +24,8 @@ import {
   segmentProgress,
   wonStreak,
 } from './engine';
-import type { Accent, AppState } from './types';
+import { avisosMessage, parseAutoSleep, type AutoSleep } from './autoSleep';
+import type { Accent, AppState, Avisos } from './types';
 
 export interface WidgetDay {
   /** Fecha. */
@@ -190,6 +191,21 @@ export type BridgeStatus = 'off' | 'connecting' | 'ready' | 'saved';
 
 let port: MessagePort | null = null;
 let last: string | null = null;
+let lastAvisos: string | null = null;
+let autoSleep: AutoSleep | null = null;
+const sleepListeners = new Set<() => void>();
+
+/** Lo que mandó Rachas de tu sueño (null si todavía no llegó o no se abrió desde Rachas). */
+export function useAutoSleep(): AutoSleep | null {
+  return useSyncExternalStore(
+    (cb) => {
+      sleepListeners.add(cb);
+      return () => sleepListeners.delete(cb);
+    },
+    () => autoSleep,
+    () => null,
+  );
+}
 let started = false;
 let status: BridgeStatus = 'off';
 const listeners = new Set<() => void>();
@@ -221,16 +237,27 @@ export function initWidgetBridge(): void {
     port = e.ports[0]!;
     port.onmessage = (m: MessageEvent) => {
       const text = typeof m.data === 'string' ? m.data : '';
-      if (text.startsWith('rachas:ok')) {
+      if (text.startsWith('{')) {
+        // Rachas: tu sueño (solo horas).
+        const s = parseAutoSleep(text);
+        if (s) {
+          autoSleep = s;
+          for (const f of sleepListeners) f();
+        }
+      } else if (text.startsWith('rachas:ok')) {
         setStatus('saved');
+      } else if (text.startsWith('rachas:avisos')) {
+        // Rachas guardó las horas de tus avisos.
       } else if (text.startsWith('rachas:')) {
         // «hola»: la app ya escucha. Lo que se mandó antes pudo perderse, así que se manda otra vez.
         if (status !== 'saved') setStatus('ready');
         if (last) sendRaw(last);
+        if (lastAvisos) sendRaw(lastAvisos);
       }
     };
     setStatus('connecting');
     if (last) sendRaw(last);
+    if (lastAvisos) sendRaw(lastAvisos);
   });
 }
 
@@ -261,3 +288,17 @@ export function sendWidget(payload: WidgetPayload): void {
   last = JSON.stringify(payload);
   sendRaw(last);
 }
+
+/** Avisos del celular: solo las horas. Rachas los programa. */
+export function sendAvisos(a: Avisos | undefined): void {
+  lastAvisos = avisosMessage(a);
+  sendRaw(lastAvisos);
+}
+
+/** Pide otra vez el sueño (por ejemplo, al volver de darle el permiso a Rachas). */
+export function askSleep(): void {
+  sendRaw('rachas:sueno');
+}
+
+/** Abre «Acceso a datos de uso» para Rachas (solo funciona en el teléfono con Rachas instalada). */
+export const SLEEP_PERMISSION_URL = `intent://sueno#Intent;scheme=rachas;package=${APP_PACKAGE};end`;

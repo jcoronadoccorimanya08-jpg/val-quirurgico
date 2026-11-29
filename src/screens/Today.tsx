@@ -304,6 +304,7 @@ export function TodayScreen({
                 today={today}
                 log={state.days[selected]?.sleep}
                 editable={editable}
+                seen={s.sleepSeen}
               />
               {!routines.rutina?.end && (
                 <section className="card hello-card" aria-label="Tu rutina">
@@ -639,6 +640,7 @@ export function TodayScreen({
               today={today}
               log={state.days[selected]?.sleep}
               editable={editable}
+              seen={s.sleepSeen}
             />
           )}
 

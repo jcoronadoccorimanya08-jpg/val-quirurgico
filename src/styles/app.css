@@ -2789,3 +2789,27 @@ dialog::backdrop {
 .routine-top .fine {
   text-align: left;
 }
+
+/* ---------- 3.12: sueño automático y avisos ---------- */
+.auto-sleep {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  border: 1px solid var(--info-line);
+}
+.auto-sleep p {
+  margin: 0;
+  font-size: 14px;
+}
+.auto-sleep .btn-row {
+  margin-top: 6px;
+}
+.aviso-time {
+  margin-top: 10px;
+}
+a.btn {
+  text-decoration: none;
+  color: inherit;
+}

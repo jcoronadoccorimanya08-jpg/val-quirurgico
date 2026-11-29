@@ -3,6 +3,7 @@ import { SyncCard } from '../components/SyncCard';
 import { syncCardProps } from '../lib/syncSetup';
 import { HowItWorks } from '../components/HowItWorks';
 import { Icon } from '../components/Icon';
+import { avisosOf } from '../lib/autoSleep';
 import { RoutineEditor } from '../components/Routine';
 import { PatternPad } from '../components/PatternPad';
 import { ReportCard } from '../components/ReportCard';
@@ -31,7 +32,7 @@ import {
   replaceState,
   verifyPattern,
 } from '../lib/store';
-import type { AppState, Habit } from '../lib/types';
+import type { AppState, Avisos, Habit } from '../lib/types';
 import { useBridgeStatus, type BridgeStatus } from '../lib/widget';
 import type { VaultRecord } from '../lib/vault';
 
@@ -444,6 +445,16 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
         <WidgetItem />
       </div>
 
+      <SectionTitle>📱 Avisos del celular (Rachas)</SectionTitle>
+      <div className="group">
+        <AvisoRow title="☀️ Buenos días" note="Suena como alarma hasta que la toques: tu rutina te espera." field="manana" value={avisosOf(s.avisos).manana} def="06:05" />
+        <AvisoRow title="🌙 Rutina de la noche" note="Pendientes, mochila y el celular a cargar lejos de la cama." field="noche" value={avisosOf(s.avisos).noche} def="23:00" />
+        <AvisoRow title="😴 A la cama" note="Te dice cuántas horas duermes si te acuestas ya." field="cama" value={avisosOf(s.avisos).cama} def="23:30" />
+      </div>
+      <p className="fine" style={{ marginTop: 8, textAlign: 'left' }}>
+        Los programa la app Rachas (abre Val Q desde Rachas una vez para que se pasen). En la pantalla de bloqueo solo dicen «Es hora».
+      </p>
+
       <SectionTitle>Reporte para Claude</SectionTitle>
       <ReportCard state={state} today={today} report={report} />
 
@@ -721,6 +732,30 @@ const WIDGET_TEXT: Record<BridgeStatus, { title: string; note: string }> = {
 function WidgetItem() {
   const text = WIDGET_TEXT[useBridgeStatus()];
   return <Item title={text.title} note={text.note} />;
+}
+
+/** Un aviso del celular: prendido o apagado y su hora. */
+function AvisoRow({ title, note, field, value, def }: { title: string; note: string; field: keyof Avisos; value: string | null; def: string }) {
+  const on = value !== null;
+  return (
+    <div className="item col">
+      <div className="item-row">
+        <div className="txt">
+          <b>{title}</b>
+          <span>{note}</span>
+        </div>
+        <button type="button" className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={title} onClick={() => actions.setAvisos({ [field]: on ? null : def })}>
+          <i />
+        </button>
+      </div>
+      {on && (
+        <label className="lbl-field aviso-time">
+          <span>Hora</span>
+          <input className="field" type="time" value={value} aria-label={`Hora de ${title}`} onChange={(e) => e.target.value && actions.setAvisos({ [field]: e.target.value })} />
+        </label>
+      )}
+    </div>
+  );
 }
 
 function Item({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {

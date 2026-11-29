@@ -169,6 +169,15 @@ function settings(v: unknown): Settings | null {
     const applied = v.applied.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)).slice(0, 20);
     if (applied.length) s.applied = applied;
   }
+  if (isObj(v.avisos)) {
+    const a = v.avisos;
+    const t = (x: unknown) => (isHHMM(x) ? x : null);
+    s.avisos = { manana: t(a.manana), noche: t(a.noche), cama: t(a.cama) };
+  }
+  if (Array.isArray(v.sleepSeen)) {
+    const seen = v.sleepSeen.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)).slice(-60);
+    if (seen.length) s.sleepSeen = seen;
+  }
   if (Array.isArray(v.focusApplied)) {
     // «2026-11-29» (Bloque profundo), «2026-11-29:gym» o «2026-11-29:nap:14:05».
     const fa = v.focusApplied.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}(:[a-z0-9-]{1,40}(:\d{2}:\d{2})?)?$/.test(x) && isValidISODate(x.slice(0, 10))).slice(-300);

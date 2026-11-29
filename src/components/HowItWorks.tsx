@@ -8,11 +8,8 @@ import { Icon } from './Icon';
 export const WHATS_NEW = {
   version: __APP_VERSION__,
   items: [
-    '☀️ Rutina guiada: un paso a la vez y solo «Listo». Al final ves «Completada en X min» con la hora.',
-    '😴 Mi sueño: con 3 toques anotas cómo dormiste; si te acostaste hasta las 00:00, «Dormir» se marca solo.',
-    '🌙 Nueva «Rutina de la noche» (secundario).',
-    '✅ Desde Focus Flow se marcan solos Bloque profundo, Lectura, Gym, Lectura de la U, Meditar y Anki, y tu café-siesta.',
-    '📖 Quedó claro: la Lectura del núcleo es tu libro; la de la U va aparte (en exámenes vale para el núcleo).',
+    '📱 Con Rachas 3.13: tu sueño se calcula solo (solo mira cuándo prendes y apagas la pantalla) y lo confirmas con un toque.',
+    '⏰ Avisos del celular: a las 06:05 «Buenos días» suena como alarma; a las 23:00 tu rutina de la noche y a las 23:30 «A la cama». Las horas, en Ajustes.',
   ],
 };
 
@@ -62,6 +59,9 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
             </li>
             <li>
               <b>Mi sueño:</b> va en el día en que te levantas. Con 3 toques (me dormí, me levanté, siesta) ves tus horas. Como siempre te levantas a las 6, «Dormir» se cumple por la hora de acostarte: si fue hasta las 00:00, se marca solo.
+            </li>
+            <li>
+              <b>Con Rachas</b> tu sueño se calcula solo: si la pantalla queda apagada 2 horas o más en la noche, ahí te dormiste; prenderla un ratito en la madrugada no corta. Tú confirmas con un toque. Los avisos del celular (06:05, 23:00 y 23:30) se cambian en Ajustes.
             </li>
             <li>
               <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15), Gym (20), Lectura de la U (15), Meditar (10) y Anki (10), y anota tu café-siesta. Lo que quitas a mano no vuelve.

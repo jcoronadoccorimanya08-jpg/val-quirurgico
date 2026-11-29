@@ -87,6 +87,13 @@ export interface SharedGrand {
   weeks: number;
 }
 
+/** Avisos del celular (Rachas 3.13): la hora de cada uno («06:05») o null si está apagado. */
+export interface Avisos {
+  manana: string | null;
+  noche: string | null;
+  cama: string | null;
+}
+
 export interface Settings {
   startDate: ISODate;
   cycleLength: number;
@@ -110,6 +117,10 @@ export interface Settings {
    * como en la 3.10), «2026-11-29:gym» (un hábito) o «2026-11-29:nap:14:05» (una siesta).
    */
   focusApplied?: string[];
+  /** Avisos del celular (Rachas): si no hay, 06:05, 23:00 y 23:30. */
+  avisos?: Avisos;
+  /** Lo que Rachas propuso para «Mi sueño» y dijiste que no (para no volver a preguntar). */
+  sleepSeen?: string[];
   /** Bs que suma al fondo cada semana ganada. */
   fundPerWeek: number;
   catalog: CatalogItem[];

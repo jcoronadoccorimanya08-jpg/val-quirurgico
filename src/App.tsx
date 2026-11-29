@@ -13,7 +13,7 @@ import { applyLook, readLook, type Look } from './lib/look';
 import { pendingChests, specialStatus } from './lib/rewards';
 import { actions, currentBackup, getState, lock, onSaveError, useStore } from './lib/store';
 import { setTeamTest, writeShare } from './lib/team';
-import { buildWidgetPayload, sendWidget } from './lib/widget';
+import { askSleep, buildWidgetPayload, sendAvisos, sendWidget } from './lib/widget';
 import type { ISODate } from './lib/dates';
 import { LockScreen } from './screens/Lock';
 import { Onboarding } from './screens/Onboarding';
@@ -53,6 +53,22 @@ export function App() {
     writeShare({ start: state.settings.startDate, weeks: weeklyPcts(state.settings, state.days, today) });
     sendWidget(buildWidgetPayload(state, today, { test: Boolean(test) }));
   }, [state, today, test]);
+
+  // Rachas: las horas de tus avisos del celular (mañana, noche y a la cama).
+  const avisos = state?.settings.avisos;
+  useEffect(() => {
+    if (state) sendAvisos(avisos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avisos, Boolean(state)]);
+
+  // Al volver a la app (por ejemplo, después de darle el permiso a Rachas), se pide otra vez tu sueño.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'visible') askSleep();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // Bloqueo automático y cortina de privacidad al salir de la app.
   useEffect(() => {
