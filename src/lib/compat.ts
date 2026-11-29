@@ -5,6 +5,9 @@
  *
  * Funciona porque la 3.11 nunca borra esos campos: «Mi sueño» queda vacío en vez de borrarse y las rutinas no se
  * borran. `focusApplied` solo crece, así que se juntan los dos.
+ *
+ * Desde la 3.13 también: tus ⭐ (`stars`), los días especiales (`specialTypes`, `specialDays`) y las ⭐ de cada premio
+ * y de cada canje (por su id).
  */
 import type { AppState, DayLog, Habit } from './types';
 
@@ -48,5 +51,30 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
     settings.focusApplied = fa.slice(-300);
     touched = true;
   }
-  return touched ? { ...remote, settings, days } : remote;
+  // 3.13: días especiales, ⭐ de los premios y de los canjes.
+  if (!settings.specialTypes && s.specialTypes) {
+    settings.specialTypes = s.specialTypes;
+    touched = true;
+  }
+  if (!settings.specialDays && s.specialDays) {
+    settings.specialDays = s.specialDays;
+    touched = true;
+  }
+  const mineItems = new Map(s.catalog.map((c) => [c.id, c]));
+  settings.catalog = remote.settings.catalog.map((c) => {
+    const mine = mineItems.get(c.id);
+    if (!mine || (c.stars !== undefined && c.tier !== undefined) || (mine.stars === undefined && mine.tier === undefined)) return c;
+    touched = true;
+    return { ...c, ...(c.stars === undefined && mine.stars !== undefined ? { stars: mine.stars } : {}), ...(c.tier === undefined && mine.tier !== undefined ? { tier: mine.tier } : {}) };
+  });
+  const mineReds = new Map(local.redemptions.map((r) => [r.id, r]));
+  const redemptions = remote.redemptions.map((r) => {
+    const st = mineReds.get(r.id)?.stars;
+    if (r.stars !== undefined || st === undefined) return r;
+    touched = true;
+    return { ...r, stars: st };
+  });
+  const stars = remote.stars ?? local.stars;
+  if (!remote.stars && local.stars) touched = true;
+  return touched ? { ...remote, settings, days, redemptions, ...(stars ? { stars } : {}) } : remote;
 }

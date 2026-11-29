@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TIERS } from '../lib/badges';
+import { TIERS as STAR_TIERS, WEEK_STARS } from '../lib/stars';
 import { OTHER_NAME, VICTORY_PCT } from '../lib/team';
 import type { Settings } from '../lib/types';
 import { Icon } from './Icon';
@@ -8,8 +9,10 @@ import { Icon } from './Icon';
 export const WHATS_NEW = {
   version: __APP_VERSION__,
   items: [
-    '📱 Con Rachas 3.13: tu sueño se calcula solo (solo mira cuándo prendes y apagas la pantalla) y lo confirmas con un toque.',
-    '⏰ Avisos del celular: a las 06:05 «Buenos días» suena como alarma; a las 23:00 tu rutina de la noche y a las 23:30 «A la cama». Las horas, en Ajustes.',
+    '⭐ Premios con estrellas: ganas ⭐ en tus 4 apps (día ganado, día limpio, meta de Focus Flow y día escrito) y las canjeas en Premios. Tu fondo pasó a ⭐ sin perder nada.',
+    '🥉→💎 Escalas: con tu mejor racha abres premios más grandes (3 días Bronce, 1 semana Plata, 2 Oro, 3 Platino, 4 Diamante). Presupuesto: Bs 100 por semana.',
+    '✨ Días especiales: Aventura (cuenta como gym), Paseo en familia, Descanso y Sin U, o los tuyos. Se eligen con un toque en Hoy.',
+    '📓 «Diario del día» se marca solo cuando escribes en Mi Diario (solo viaja la fecha).',
   ],
 };
 
@@ -47,6 +50,9 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
             <li>
               <b>Modo viaje</b> (Ajustes → Ciclo): esas fechas solo cuentan los hábitos que elijas, con la meta que pongas. Los demás ni suman ni restan.
             </li>
+            <li>
+              <b>Días especiales</b> (Hoy → «¿Día especial?»): Aventura, Paseo en familia, Descanso, Sin U o los que crees en Ajustes. Ese día solo cuentan sus hábitos y su meta; Aventura marca solo el gym. Al Descanso te recomiendo máximo uno por semana.
+            </li>
             <li>Márcalo cada noche. Si un día se te pasó, vuelve atrás con la flecha y corrígelo.</li>
           </ul>
         </section>
@@ -64,22 +70,29 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
               <b>Con Rachas</b> tu sueño se calcula solo: si la pantalla queda apagada 2 horas o más en la noche, ahí te dormiste; prenderla un ratito en la madrugada no corta. Tú confirmas con un toque. Los avisos del celular (06:05, 23:00 y 23:30) se cambian en Ajustes.
             </li>
             <li>
-              <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15), Gym (20), Lectura de la U (15), Meditar (10) y Anki (10), y anota tu café-siesta. Lo que quitas a mano no vuelve.
+              <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15), Gym (20), Lectura de la U (15), Meditar (10) y Anki (10), y anota tu café-siesta. <b>Mi Diario</b> marca «Diario del día». Lo que quitas a mano no vuelve.
             </li>
           </ul>
         </section>
 
         <section className="card">
-          <div className="card-title">Tu semana y tu fondo</div>
+          <div className="card-title">Tu semana y tus ⭐</div>
           <ul>
             <li>
               <b>Ganas la semana con {s.weeklyGoal} de 7 días ganados.</b> El tramo final es más corto y su meta baja.
             </li>
             <li>
-              Cada semana ganada suma <b>Bs {s.fundPerWeek}</b> a tu fondo y te da un <b>cofre sorpresa</b> (+20 o +50 Bs, un comodín o una noche de peli).
+              <b>1 ⭐</b> por cada día ganado en Val Q (con comodín no), cada día limpio en {OTHER_NAME}, cada día con tu meta en Focus Flow y cada día escrito en Mi Diario. <b>+{WEEK_STARS} ⭐</b> por semana ganada y por escalón de {OTHER_NAME}. Entre las apps solo viajan números.
             </li>
-            <li>Cada 2 semanas ganadas te llevas un <b>comodín</b> para salvar un día malo.</li>
-            <li>Con tu fondo canjeas los premios de tu lista. El premio especial se desbloquea desde su fecha con las semanas que elegiste.</li>
+            <li>
+              Cada semana ganada te da un <b>cofre sorpresa</b> (+5 o +10 ⭐, un comodín o una noche de peli) y cada 2 semanas ganadas, un <b>comodín</b> para salvar un día malo.
+            </li>
+            <li>
+              <b>Escalas:</b> tu mejor racha de días ganados abre premios más grandes: {STAR_TIERS.map((t) => `${t.emoji} ${t.name} (${t.label})`).join(', ')}. Una racha cortada no te quita la escala.
+            </li>
+            <li>
+              Cada premio tiene su costo en ⭐ y su precio en Bs. Tu <b>presupuesto es Bs {s.fundPerWeek} por semana</b>: la tienda te avisa si un canje lo pasa. El premio especial se desbloquea desde su fecha con las semanas que elegiste.
+            </li>
           </ul>
         </section>
 

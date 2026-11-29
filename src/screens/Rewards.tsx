@@ -3,13 +3,14 @@ import { BadgesCard } from '../components/Badges';
 import { celebrate } from '../components/Confetti';
 import { Icon } from '../components/Icon';
 import { ConfirmDialog, ScreenHeader, SectionTitle } from '../components/ui';
-import { CHEST_LABEL } from '../lib/config';
-import { formatLong, formatRange, formatShort, isValidISODate, localDateOf, type ISODate } from '../lib/dates';
+import { CHEST_LABEL, CHEST_LABEL_STARS } from '../lib/config';
+import { formatLong, formatRange, formatShort, isValidISODate, localDateOf, rangeDates, minDate, type ISODate } from '../lib/dates';
 import { badgeBlocks } from '../lib/badges';
-import { allSegmentProgress, cycleEnd } from '../lib/engine';
+import { allSegmentProgress, buildSegments, cycleEnd, segmentFor, wonStreak } from '../lib/engine';
 import { haptic, toast } from '../lib/feedback';
-import { fund, pendingChests, specialStatus, wildcards } from '../lib/rewards';
+import { pendingChests, specialStatus, wildcards } from '../lib/rewards';
 import { STATUS_LABEL } from '../lib/report';
+import { bestWonStreak, budget, itemStars, itemStatus, itemTier, starsOn, starTotals, tierInfo, tierLevel, TIERS, WEEK_STARS, type StarTotals } from '../lib/stars';
 import { actions } from '../lib/store';
 import { OTHER_NAME, VICTORY_PCT, teamFor } from '../lib/team';
 import type { AppState, CatalogItem, SharedGrand, SpecialPrize } from '../lib/types';
@@ -17,42 +18,54 @@ import type { AppState, CatalogItem, SharedGrand, SpecialPrize } from '../lib/ty
 export function RewardsScreen({ state, today }: { state: AppState; today: ISODate }) {
   const s = state.settings;
   const progress = allSegmentProgress(s, state.days, today);
-  const f = fund(s, state, progress);
+  const t = starTotals(state, today, progress);
+  const b = budget(s, state, today);
+  const best = bestWonStreak(s, state.days, today);
+  const level = tierLevel(best);
   const chests = pendingChests(progress, state);
   const wild = wildcards(state, progress);
-  const redeemed = new Map(state.redemptions.map((r) => [r.itemId, r]));
-  const active = s.catalog.filter((c) => c.active).sort((a, b) => a.price - b.price);
+  const redeemed = new Map<string, { n: number; last: string }>();
+  for (const r of state.redemptions) {
+    const prev = redeemed.get(r.itemId);
+    redeemed.set(r.itemId, { n: (prev?.n ?? 0) + 1, last: prev && prev.last > r.at ? prev.last : r.at });
+  }
+  const active = s.catalog.filter((c) => c.active);
   const later = s.catalog.filter((c) => !c.active);
+  const groups = TIERS.map((tier) => ({ tier, items: active.filter((c) => itemTier(c) === tier.level).sort((a, b2) => itemStars(a) - itemStars(b2)) })).filter((g) => g.items.length);
   const [confirm, setConfirm] = useState<CatalogItem | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [newName, setNewName] = useState('');
-  const [newPrice, setNewPrice] = useState('');
+  const starsAt = state.stars?.at ?? '9999';
 
   const history = [
-    ...state.redemptions.map((r) => ({ at: r.at, text: `Canjeaste: ${r.name} (Bs ${r.price})` })),
-    ...Object.entries(state.chests).map(([w, c]) => ({ at: c.openedAt, text: `Cofre de la semana ${w}: ${CHEST_LABEL[c.outcome]}` })),
+    ...state.redemptions.map((r) => ({ at: r.at, text: `Canjeaste: ${r.name} (${r.stars !== undefined ? `${r.stars} ⭐ · ` : ''}Bs ${r.price})` })),
+    ...Object.entries(state.chests).map(([w, c]) => ({ at: c.openedAt, text: `Cofre de la semana ${w}: ${c.openedAt > starsAt ? CHEST_LABEL_STARS[c.outcome] : CHEST_LABEL[c.outcome]}` })),
     ...(s.special?.claimedAt ? [{ at: s.special.claimedAt, text: `Premio especial: ${s.special.name}` }] : []),
-  ].sort((a, b) => (a.at < b.at ? 1 : -1));
+  ].sort((a, b2) => (a.at < b2.at ? 1 : -1));
+
+  const cost = confirm ? itemStars(confirm) : 0;
+  const overBudget = confirm ? confirm.price > b.left : false;
 
   return (
     <>
-      <ScreenHeader eyebrow="Premios" title="Tu fondo" subtitle={`+${s.fundPerWeek} Bs por cada semana ganada`} />
+      <ScreenHeader eyebrow="Premios" title="Tus estrellas" subtitle="Las ganas en tus 4 apps y las canjeas aquí" />
 
-      <section className="card fund">
+      <section className="card fund" aria-label="Tus estrellas">
         <div className="fund-top">
-          <span className="fund-icon">
-            <Icon name="wallet" size={26} />
+          <span className="fund-icon star" aria-hidden="true">
+            ⭐
           </span>
           <div>
             <div className="fund-amount">
-              <small>Bs</small> {f.balance}
+              {t.balance} <small>⭐</small>
             </div>
-            <div className="muted">
-              {f.weeksWon} {f.weeksWon === 1 ? 'semana ganada' : 'semanas ganadas'} · ganado {f.earned}
-              {f.bonus ? ` · bonos ${f.bonus}` : ''}
-              {f.spent ? ` · canjeado ${f.spent}` : ''}
-            </div>
+            <div className="muted">{breakdown(t)}</div>
           </div>
+        </div>
+        <div className="fund-row">
+          <span>
+            💰 Presupuesto: <b>Bs {b.left}</b>
+          </span>
+          <span className="muted">Bs {b.perWeek} por semana</span>
         </div>
         <div className="fund-row">
           <span>
@@ -61,6 +74,9 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
           <span className="muted">uno cada 2 semanas ganadas</span>
         </div>
       </section>
+
+      <TierCard best={best} run={wonStreak(s, state.days, today)} level={level} />
+      <WeekStars state={state} today={today} />
 
       {chests.map((w) => (
         <section key={w} className="card chest">
@@ -81,7 +97,7 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
               if (!c) return;
               celebrate('week');
               haptic([20, 60, 20, 60, 40]);
-              toast(`Te salió: ${CHEST_LABEL[c.outcome]}`, 'reward');
+              toast(`Te salió: ${CHEST_LABEL_STARS[c.outcome]}`, 'reward');
             }}
           >
             Abrir cofre
@@ -94,70 +110,60 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
       <SpecialCard state={state} today={today} />
       <SharedGrandCard state={state} today={today} />
 
-      <SectionTitle aside={`${active.length} premios`}>Tu lista</SectionTitle>
-      {active.map((item) => {
-        const r = redeemed.get(item.id);
-        const pct = Math.min(100, Math.round((f.balance / Math.max(1, item.price)) * 100));
-        if (editing === item.id) return <ItemEditor key={item.id} item={item} onDone={() => setEditing(null)} />;
-        return (
-          <article key={item.id} className={`reward ${r ? 'claimed-item' : f.balance >= item.price ? 'won' : ''}`} aria-label={item.name}>
-            <div className="reward-head">
-              <div>
-                <div className="reward-title">{item.name}</div>
-                <div className="reward-dates">Bs {item.price}</div>
-              </div>
-              <button type="button" className="icon-btn" aria-label={`Editar ${item.name}`} onClick={() => setEditing(item.id)}>
-                <Icon name="sliders" size={18} />
-              </button>
-            </div>
-            {r ? (
-              <div className="claimed-note">
-                <Icon name="check" size={16} /> Canjeado el {formatShort(localDateOf(r.at))}
-              </div>
-            ) : (
-              <>
-                <div className="reward-progress">
-                  <div className="bar">
-                    <i style={{ width: `${pct}%` }} />
+      <SectionTitle aside={`${active.length} premios`}>Tu tienda</SectionTitle>
+      {groups.map(({ tier, items }) => (
+        <div key={tier.level} className="tier-group">
+          <div className={`tier-head ${tier.level <= level ? 'open' : 'locked'}`}>
+            <span aria-hidden="true">{tier.emoji}</span> <b>{tier.name}</b>
+            <span>{tier.level <= level ? 'abierta' : `🔒 racha de ${tier.label}`}</span>
+          </div>
+          {items.map((item) => {
+            const r = redeemed.get(item.id);
+            const st = itemStatus(item, t.balance, level);
+            const c = itemStars(item);
+            if (editing === item.id) return <ItemEditor key={item.id} item={item} onDone={() => setEditing(null)} />;
+            return (
+              <article key={item.id} className={`reward ${st.kind === 'ready' ? 'won' : ''} ${st.kind === 'locked' ? 'locked' : ''}`} aria-label={item.name}>
+                <div className="reward-head">
+                  <div>
+                    <div className="reward-title">{item.name}</div>
+                    <div className="reward-dates">
+                      {c} ⭐ · Bs {item.price}
+                    </div>
                   </div>
-                  {pct}%
+                  <button type="button" className="icon-btn" aria-label={`Editar ${item.name}`} onClick={() => setEditing(item.id)}>
+                    <Icon name="sliders" size={18} />
+                  </button>
                 </div>
-                <button type="button" className="btn primary block" disabled={f.balance < item.price} onClick={() => setConfirm(item)}>
-                  <Icon name="gift" size={18} /> {f.balance >= item.price ? 'Canjear' : `Te faltan Bs ${item.price - f.balance}`}
-                </button>
-              </>
-            )}
-          </article>
-        );
-      })}
-
-      <div className="group" style={{ marginTop: 4 }}>
-        <div className="add-row" style={{ paddingTop: 14 }}>
-          <input className="field" value={newName} maxLength={60} placeholder="Nuevo premio" aria-label="Nuevo premio" onChange={(e) => setNewName(e.target.value)} />
-          <input
-            className="field price"
-            value={newPrice}
-            inputMode="numeric"
-            placeholder="Bs"
-            aria-label="Precio en Bs"
-            onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, '').slice(0, 5))}
-          />
-          <button
-            type="button"
-            className="btn primary"
-            aria-label="Agregar premio"
-            disabled={!newName.trim() || !newPrice}
-            onClick={() => {
-              actions.addCatalogItem(newName, Number(newPrice));
-              setNewName('');
-              setNewPrice('');
-              toast('Premio agregado.');
-            }}
-          >
-            <Icon name="plus" size={20} />
-          </button>
+                {r && (
+                  <div className="claimed-note">
+                    <Icon name="check" size={16} /> {r.n === 1 ? 'Lo canjeaste' : `Lo canjeaste ${r.n} veces`} (el último, el {formatShort(localDateOf(r.last))})
+                  </div>
+                )}
+                {st.kind === 'locked' ? (
+                  <p className="muted reward-lock">
+                    🔒 Se abre en {st.tier.emoji} {st.tier.name}: {st.tier.days} días ganados seguidos.
+                  </p>
+                ) : (
+                  <>
+                    <div className="reward-progress">
+                      <div className="bar">
+                        <i style={{ width: `${Math.min(100, Math.round((t.balance / Math.max(1, c)) * 100))}%` }} />
+                      </div>
+                      {Math.min(100, Math.round((t.balance / Math.max(1, c)) * 100))}%
+                    </div>
+                    <button type="button" className="btn primary block" disabled={st.kind !== 'ready'} onClick={() => setConfirm(item)}>
+                      <Icon name="gift" size={18} /> {st.kind === 'ready' ? (r ? 'Canjear otra vez' : 'Canjear') : `Te faltan ${st.kind === 'short' ? st.missing : 0} ⭐`}
+                    </button>
+                  </>
+                )}
+              </article>
+            );
+          })}
         </div>
-      </div>
+      ))}
+
+      <AddItem />
 
       {later.length > 0 && (
         <>
@@ -167,7 +173,9 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
               <div key={item.id} className="item">
                 <div className="txt">
                   <b>{item.name}</b>
-                  <span>Bs {item.price}</span>
+                  <span>
+                    {itemStars(item)} ⭐ · Bs {item.price}
+                  </span>
                 </div>
                 <button type="button" className="btn sm" onClick={() => actions.upsertCatalogItem({ ...item, active: true })}>
                   Activar
@@ -210,8 +218,12 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
         open={confirm !== null}
         onClose={() => setConfirm(null)}
         title={confirm ? `Canjear «${confirm.name}»` : ''}
-        body={confirm ? `Se descuentan Bs ${confirm.price} de tu fondo. Te quedan Bs ${f.balance - confirm.price}. ¡Disfrútalo, te lo ganaste!` : ''}
-        confirmLabel="Canjear"
+        body={
+          confirm
+            ? `Se descuentan ${cost} ⭐: te quedan ${t.balance - cost} ⭐.${overBudget ? ` Ojo: cuesta Bs ${confirm.price} y en tu presupuesto quedan Bs ${b.left}.` : ''} ¡Disfrútalo, te lo ganaste!`
+            : ''
+        }
+        confirmLabel={overBudget ? 'Canjear igual' : 'Canjear'}
         onConfirm={() => {
           if (!confirm) return;
           actions.redeem(confirm);
@@ -223,13 +235,160 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
   );
 }
 
+/** «Val Q 12 · Bitácora 5 · Focus 8 · Diario 6 · semanas +3 · de antes 30 · canjeado −45». */
+function breakdown(t: StarTotals): string {
+  const parts = [`Val Q ${t.days}`, `Bitácora ${t.apps.b}`, `Focus ${t.apps.f}`, `Diario ${t.apps.d}`];
+  if (t.weeks) parts.push(`semanas +${t.weeks}`);
+  if (t.chests) parts.push(`cofres +${t.chests}`);
+  if (t.opening) parts.push(`de antes ${t.opening}`);
+  if (t.spent) parts.push(`canjeado −${t.spent}`);
+  return parts.join(' · ');
+}
+
+/** Tu escala: sale de tu mejor racha de días ganados del ciclo y nunca baja. */
+function TierCard({ best, run, level }: { best: number; run: number; level: number }) {
+  const next = TIERS.find((x) => x.level === level + 1);
+  return (
+    <section className="card tiers" aria-label="Tu escala">
+      <div className="tier-row" aria-hidden="true">
+        {TIERS.map((x) => (
+          <span key={x.level} className={`tier-pill ${x.level <= level ? 'on' : ''} ${x.level === level ? 'now' : ''}`}>
+            {x.emoji}
+          </span>
+        ))}
+      </div>
+      <p>
+        {level === 0 ? (
+          <>
+            Con <b>3 días ganados seguidos</b> abres 🥉 Bronce <span className="muted">(hoy llevas {run})</span>.
+          </>
+        ) : (
+          <>
+            Tu escala: <b>
+              {tierInfo(level).emoji} {tierInfo(level).name}
+            </b>{' '}
+            (tu mejor racha: {best} {best === 1 ? 'día' : 'días'}).
+          </>
+        )}{' '}
+        {level === 0 ? null : next ? (
+          <span className="muted">
+            Para {next.emoji} {next.name}: {next.days} días seguidos · hoy llevas {run}.
+          </span>
+        ) : (
+          <span className="muted">Tienes todas las escalas abiertas.</span>
+        )}
+      </p>
+      <p className="fine">Cada escala abre premios más grandes. Una racha cortada no te quita la escala.</p>
+    </section>
+  );
+}
+
+/** Las ⭐ de esta semana, de dónde salieron. */
+function WeekStars({ state, today }: { state: AppState; today: ISODate }) {
+  const s = state.settings;
+  const seg = segmentFor(buildSegments(s), today);
+  if (!seg || !state.stars) return null;
+  const sum = { valq: 0, b: 0, f: 0, d: 0 };
+  for (const d of rangeDates(seg.start, minDate(today, seg.end))) {
+    const x = starsOn(state, d);
+    sum.valq += x.valq;
+    sum.b += x.b;
+    sum.f += x.f;
+    sum.d += x.d;
+  }
+  const total = sum.valq + sum.b + sum.f + sum.d;
+  return (
+    <section className="card week-stars" aria-label="Tus estrellas de esta semana">
+      <div className="card-title">Esta semana: +{total} ⭐</div>
+      <div className="week-stars-row">
+        <span>
+          <b>{sum.valq}</b> Val Q
+        </span>
+        <span>
+          <b>{sum.b}</b> Bitácora
+        </span>
+        <span>
+          <b>{sum.f}</b> Focus Flow
+        </span>
+        <span>
+          <b>{sum.d}</b> Diario
+        </span>
+      </div>
+      <p className="fine">
+        1 ⭐ por día ganado en Val Q, día limpio en Bitácora, día con tu meta en Focus Flow y día escrito en tu diario. +{WEEK_STARS} por semana ganada y por escalón de Bitácora. Abre cada app en este celular para que lleguen sus ⭐.
+      </p>
+    </section>
+  );
+}
+
+function AddItem() {
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [tier, setTier] = useState(2);
+  return (
+    <section className="card add-prize" aria-label="Agregar premio">
+      <div className="card-title">Agregar un premio</div>
+      <div className="add-row">
+        <input className="field" value={name} maxLength={60} placeholder="Nuevo premio" aria-label="Nuevo premio" onChange={(e) => setName(e.target.value)} />
+        <input className="field price" value={price} inputMode="numeric" placeholder="Bs" aria-label="Precio en Bs" onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 5))} />
+      </div>
+      <label className="lbl-field">
+        Escala (cuánto esfuerzo vale)
+        <select className="field" value={tier} aria-label="Escala del premio" onChange={(e) => setTier(Number(e.target.value))}>
+          {TIERS.map((x) => (
+            <option key={x.level} value={x.level}>
+              {x.emoji} {x.name} · {x.stars} ⭐ · se abre con racha de {x.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="btn primary block"
+        style={{ marginTop: 10 }}
+        aria-label="Agregar premio"
+        disabled={!name.trim() || !price}
+        onClick={() => {
+          actions.addCatalogItem(name, Number(price), tierInfo(tier).stars, tier);
+          setName('');
+          setPrice('');
+          toast('Premio agregado.');
+        }}
+      >
+        <Icon name="plus" size={20} /> Agregar
+      </button>
+    </section>
+  );
+}
+
 function ItemEditor({ item, onDone }: { item: CatalogItem; onDone: () => void }) {
   const [name, setName] = useState(item.name);
   const [price, setPrice] = useState(String(item.price));
+  const [stars, setStars] = useState(String(itemStars(item)));
+  const [tier, setTier] = useState(itemTier(item));
   return (
     <article className="reward">
       <input className="field" value={name} maxLength={60} aria-label="Nombre del premio" onChange={(e) => setName(e.target.value)} />
-      <input className="field" value={price} inputMode="numeric" aria-label="Precio en Bs" onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 5))} />
+      <div className="row2">
+        <label className="lbl-field">
+          Precio (Bs)
+          <input className="field" value={price} inputMode="numeric" aria-label="Precio en Bs" onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 5))} />
+        </label>
+        <label className="lbl-field">
+          Cuesta (⭐)
+          <input className="field" value={stars} inputMode="numeric" aria-label="Costo en estrellas" onChange={(e) => setStars(e.target.value.replace(/\D/g, '').slice(0, 4))} />
+        </label>
+      </div>
+      <label className="lbl-field">
+        Escala
+        <select className="field" value={tier} aria-label="Escala del premio" onChange={(e) => setTier(Number(e.target.value))}>
+          {TIERS.map((x) => (
+            <option key={x.level} value={x.level}>
+              {x.emoji} {x.name} · se abre con racha de {x.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="btn-row">
         <button
           type="button"
@@ -244,9 +403,9 @@ function ItemEditor({ item, onDone }: { item: CatalogItem; onDone: () => void })
         <button
           type="button"
           className="btn primary"
-          disabled={!name.trim() || !price}
+          disabled={!name.trim() || !price || !stars}
           onClick={() => {
-            actions.upsertCatalogItem({ ...item, name: name.trim(), price: Number(price) });
+            actions.upsertCatalogItem({ ...item, name: name.trim(), price: Number(price), stars: Number(stars), tier });
             onDone();
           }}
         >

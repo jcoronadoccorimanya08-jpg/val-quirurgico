@@ -82,7 +82,7 @@ describe('lectura 30 min entra al núcleo', () => {
     // Un ciclo nuevo ya la trae: solo se anota como aplicada.
     const fresh = initialState(START, null);
     expect(applyMigrations(fresh, '2026-11-10').settings.core).toHaveLength(5);
-    expect(applyMigrations(fresh, '2026-11-10').settings.applied).toEqual([READING_CORE.id, 'claro-3-11', 'rutina-noche']);
+    expect(applyMigrations(fresh, '2026-11-10').settings.applied).toEqual([READING_CORE.id, 'claro-3-11', 'rutina-noche', 'estrellas-3-13']);
     expect(applyMigrations(fresh, '2026-11-10').settings.extras.filter((h) => h.id === NIGHT_HABIT.id)).toHaveLength(1);
   });
 

@@ -2,10 +2,12 @@
  * Cambios de una sola vez sobre tus datos, sin perder nada. Cada uno queda anotado en `settings.applied`
  * para no repetirse (si después lo cambias a mano, no vuelve). Funciones puras, con pruebas en tests/migrations.test.ts.
  */
-import { guideSteps, MAX_EXTRAS, MORNING_GUIDE, NIGHT_HABIT, READING_CORE, READING_MIN, READING_NAME, READING_U_NAME, SLEEP_MIN, SLEEP_NAME } from './config';
+import { guideSteps, MAX_EXTRAS, MORNING_GUIDE, NIGHT_HABIT, READING_CORE, READING_MIN, READING_NAME, READING_U_NAME, SLEEP_MIN, SLEEP_NAME, STARTER_PRIZES } from './config';
 import { addDays, type ISODate } from './dates';
-import { cyclePhase, isWon } from './engine';
-import type { AppState, Habit, Settings } from './types';
+import { allSegmentProgress, buildSegments, cycleEnd, cyclePhase, isWon, segmentFor } from './engine';
+import { CHEST_BONUS } from './rewards';
+import { starsFromBs, tierForStars } from './stars';
+import type { AppState, CatalogItem, Habit, Settings } from './types';
 
 /**
  * Lectura 30 min entra al núcleo (día malo: 15 min), con el mismo peso que los otros. Cuenta desde hoy; si hoy ya
@@ -62,7 +64,45 @@ export function addNightRoutine(state: AppState, today: ISODate): AppState {
   return { ...state, settings: { ...s, extras: [...s.extras, since ? { ...NIGHT_HABIT, since } : { ...NIGHT_HABIT }], applied } };
 }
 
+/**
+ * 3.13, premios con ⭐: tu fondo en Bs se convierte a ⭐ (Bs 100 = 30 ⭐) y desde el inicio de esta semana del ciclo
+ * ganas ⭐ en tus 4 apps. Cada premio de tu lista queda con su costo en ⭐ y su escala (sale de su precio; después lo
+ * cambias si quieres), y se suman 3 premios para las escalas de abajo (los puedes quitar). Tus canjes de antes no se
+ * tocan.
+ *
+ * Da lo mismo en el celular y en la tablet aunque se actualicen en días distintos (así al sincronizar no se pisan):
+ * todo sale de tus datos y del inicio de la semana, no de la hora en que se abre.
+ * - Fondo convertido: semanas ganadas que terminaron antes de esta semana + cofres abiertos antes − todo lo canjeado
+ *   con Bs (los canjes sin ⭐).
+ * - Lo de esta semana en adelante (días, la semana si la ganas, cofres) ya suma ⭐.
+ */
+export function stars313(state: AppState, today: ISODate): AppState {
+  const ID = 'estrellas-3-13';
+  const s = state.settings;
+  if ((s.applied ?? []).includes(ID)) return state;
+  const applied = [...(s.applied ?? []), ID];
+  if (state.stars) return { ...state, settings: { ...s, applied } };
+  const segs = buildSegments(s);
+  const phase = cyclePhase(s, today);
+  const since = phase === 'before' ? s.startDate : phase === 'finished' ? addDays(cycleEnd(s), 1) : (segmentFor(segs, today)?.start ?? today);
+  // 00:00 de La Paz de ese día.
+  const at = `${since}T04:00:00.000Z`;
+  const progress = allSegmentProgress(s, state.days, today);
+  const weeksBefore = progress.filter((p) => p.status === 'won' && p.segment.end < since).length;
+  const bonus = Object.values(state.chests)
+    .filter((c) => c.openedAt && c.openedAt < at)
+    .reduce((sum, c) => sum + CHEST_BONUS[c.outcome], 0);
+  const spentBs = state.redemptions.filter((r) => r.stars === undefined).reduce((sum, r) => sum + r.price, 0);
+  const opening = starsFromBs(Math.max(0, weeksBefore * s.fundPerWeek + bonus - spentBs));
+  const catalog: CatalogItem[] = s.catalog.map((c) => {
+    const stars = c.stars ?? starsFromBs(c.price);
+    return { ...c, stars, tier: c.tier ?? tierForStars(stars) };
+  });
+  for (const p of STARTER_PRIZES) if (!catalog.some((c) => c.id === p.id)) catalog.push({ ...p });
+  return { ...state, stars: { since, at, opening, apps: {} }, settings: { ...s, catalog, applied } };
+}
+
 /** Todo lo de una sola vez, en orden. Devuelve el mismo objeto si no cambió nada. */
 export function applyMigrations(state: AppState, today: ISODate): AppState {
-  return addNightRoutine(clarity311(addReadingToCore(state, today)), today);
+  return stars313(addNightRoutine(clarity311(addReadingToCore(state, today)), today), today);
 }

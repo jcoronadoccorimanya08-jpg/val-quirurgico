@@ -1,5 +1,6 @@
 import { formatRange, rangeDates, weekdayInitial, type ISODate } from '../lib/dates';
 import { buildSegments, dayPct, dayState, segmentFor, segmentProgress } from '../lib/engine';
+import { WEEK_STARS } from '../lib/stars';
 import type { AppState, Settings } from '../lib/types';
 import { Icon } from './Icon';
 
@@ -19,9 +20,9 @@ export function WeekCard({ s, state, date, today, onPickDay }: Props) {
   const missing = Math.max(0, seg.goal - prog.completed);
 
   let status: string;
-  if (prog.status === 'won') status = `Semana ganada: +${s.fundPerWeek} Bs al fondo.`;
+  if (prog.status === 'won') status = `Semana ganada: +${WEEK_STARS} ⭐ y un cofre en Premios.`;
   else if (prog.status === 'missed') status = 'Esta semana no llegó a la meta. La siguiente cuenta igual.';
-  else status = `Te ${missing === 1 ? 'falta 1 día ganado' : `faltan ${missing} días ganados`} para sumar ${s.fundPerWeek} Bs.`;
+  else status = `Te ${missing === 1 ? 'falta 1 día ganado' : `faltan ${missing} días ganados`} para ganar la semana (+${WEEK_STARS} ⭐ y un cofre).`;
 
   return (
     <section className={`card week ${prog.status === 'won' ? 'won' : ''} ${seg.isFinal ? 'final' : ''}`} aria-label={seg.isFinal ? 'Tramo final' : `Semana ${seg.index}`}>

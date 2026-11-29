@@ -63,9 +63,40 @@ export interface TripMode {
 export interface CatalogItem {
   id: string;
   name: string;
+  /** Precio en Bs (lo que gastas de verdad; cuenta para tu presupuesto). */
   price: number;
   /** false = guardado para "más adelante". */
   active: boolean;
+  /** 3.13: cuántas ⭐ cuesta (si no, sale del precio: Bs 100 = 30 ⭐). */
+  stars?: number;
+  /** 3.13: desde qué escala se abre (1 Bronce … 5 Diamante; si no, sale de las ⭐). */
+  tier?: number;
+}
+
+/**
+ * Tipo de día especial (3.13): nombre, emoji, qué hábitos cuentan y la meta. Se elige con un toque en Hoy (también
+ * para días pasados). Lo personal (por ejemplo «Parapente») se escribe en la app.
+ */
+export interface SpecialDayType {
+  id: string;
+  emoji: string;
+  name: string;
+  /** Ids de los hábitos que cuentan ese día (los demás ni suman ni restan). */
+  habits: string[];
+  /** Meta del día (si no, la de siempre). */
+  dayGoal?: number;
+  /** Hábitos que se marcan solos al elegirlo (🏔️ Aventura cuenta como gym). */
+  marks?: string[];
+  /** Recomendación: máximo por semana (😌 Descanso: 1). Solo avisa. */
+  weekMax?: number;
+  /** Lo quitaste, pero ya lo habías usado: sigue valiendo para esos días y no sale para elegir. */
+  hidden?: true;
+}
+
+/** Un día especial elegido: el tipo y lo que se marcó solo (para desmarcarlo si lo quitas). */
+export interface SpecialDayMark {
+  t: string;
+  m?: string[];
 }
 
 /** Premio especial con fecha (por ejemplo, un viaje). Se escribe en la app: nunca va en el código. */
@@ -121,8 +152,11 @@ export interface Settings {
   avisos?: Avisos;
   /** Lo que Rachas propuso para «Mi sueño» y dijiste que no (para no volver a preguntar). */
   sleepSeen?: string[];
-  /** Bs que suma al fondo cada semana ganada. */
+  /** Bs por semana para premios (desde la 3.13 es tu presupuesto; antes sumaba al fondo cada semana ganada). */
   fundPerWeek: number;
+  /** 3.13: tus tipos de día especial y los días que elegiste (por fecha). */
+  specialTypes?: SpecialDayType[];
+  specialDays?: Record<ISODate, SpecialDayMark>;
   catalog: CatalogItem[];
   special: SpecialPrize | null;
   /** Opcional: los estados guardados antes no lo tienen (se lee como null). */
@@ -201,6 +235,27 @@ export interface Redemption {
   name: string;
   price: number;
   at: string;
+  /** 3.13: ⭐ que costó (los canjes de antes se pagaron con el fondo en Bs). */
+  stars?: number;
+}
+
+/** ⭐ que llegaron de las otras apps ese día (solo números): b = Bitácora, f = Focus Flow, d = Mi Diario. */
+export interface StarApps {
+  b?: number;
+  f?: number;
+  d?: number;
+}
+
+/** Tus ⭐ (3.13): se ganan en las 4 apps y se canjean en la tienda de Val Q. */
+export interface StarsState {
+  /** Desde qué día se ganan ⭐ (cuando llegó la 3.13, o el inicio de un ciclo nuevo). */
+  since: ISODate;
+  /** Cuándo pasó eso (los cofres abiertos antes ya estaban en tu fondo). */
+  at: string;
+  /** ⭐ con las que empezaste: tu fondo en Bs convertido (Bs 100 = 30 ⭐) o lo que te quedó del ciclo anterior. */
+  opening: number;
+  /** Lo que llegó de las otras apps, por día. Una ⭐ ganada no se pierde. */
+  apps: Record<ISODate, StarApps>;
 }
 
 /** Resumen de un ciclo terminado (se guarda al empezar uno nuevo). */
@@ -218,6 +273,9 @@ export interface CycleSummary {
   fundEarned: number;
   redeemed: number;
   archivedAt: string;
+  /** 3.13: ⭐ ganadas en ese ciclo y las que pasaron al siguiente. */
+  starsEarned?: number;
+  starsLeft?: number;
 }
 
 export interface AppState {
@@ -229,6 +287,8 @@ export interface AppState {
   redemptions: Redemption[];
   /** Opcional: ciclos anteriores (los estados guardados antes no lo tienen). */
   history?: CycleSummary[];
+  /** 3.13: tus ⭐ (si no hay, todavía no llegó la 3.13). */
+  stars?: StarsState;
 }
 
 export type HabitKind = 'core' | 'extra';

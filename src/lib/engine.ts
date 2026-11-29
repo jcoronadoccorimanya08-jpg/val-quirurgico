@@ -5,17 +5,18 @@
  *   el resto (40%). Se gana el día con `dayGoal` (65%) o más.
  * - Modo examen: esos días solo cuenta el núcleo (cada hábito vale lo mismo).
  * - Modo viaje: esos días solo cuentan los hábitos elegidos (los demás ni suman ni restan) y puede tener otra meta.
+ * - Día especial (3.13, por fecha): igual que el viaje, con sus hábitos y su meta. Gana sobre el viaje y los exámenes.
  * - Un día salvado con comodín cuenta como ganado.
  * - Semanas de 7 días desde el inicio; se gana la semana con `weeklyGoal` días ganados (6 de 7).
  *   El último tramo es más corto y su meta baja en lo que le falta para 7.
  */
 import { addDays, diffDays, maxDate, minDate, rangeDates, type ISODate } from './dates';
-import { SICK_ITEMS, SICK_MAX_DAYS } from './config';
-import type { DayLog, Habit, HabitKind, Settings } from './types';
+import { DEFAULT_SPECIAL_TYPES, SICK_ITEMS, SICK_MAX_DAYS } from './config';
+import type { DayLog, Habit, HabitKind, Settings, SpecialDayType } from './types';
 
 export type Days = Record<ISODate, DayLog>;
 type Cycle = Pick<Settings, 'startDate' | 'cycleLength'>;
-type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip'> & { vacation?: Habit[] };
+type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip' | 'specialTypes' | 'specialDays'> & { vacation?: Habit[] };
 
 const EPS = 1e-9;
 
@@ -106,6 +107,18 @@ export function isTripDay(s: Pick<Settings, 'trip'>, date: ISODate): boolean {
   return Boolean(s.trip && date >= s.trip.from && date <= s.trip.to);
 }
 
+/** Tus tipos de día especial (si todavía no los cambiaste, los de ejemplo). */
+export function specialTypesOf(s: Pick<Settings, 'specialTypes'>): SpecialDayType[] {
+  return s.specialTypes ?? DEFAULT_SPECIAL_TYPES;
+}
+
+/** El día especial que elegiste para esa fecha (3.13), si su tipo todavía existe. */
+export function specialOn(s: Pick<Settings, 'specialTypes' | 'specialDays'>, date: ISODate): SpecialDayType | null {
+  const m = s.specialDays?.[date];
+  if (!m) return null;
+  return specialTypesOf(s).find((t) => t.id === m.t) ?? null;
+}
+
 /**
  * Hábitos que cuentan ese día: en viaje, los elegidos (también los guardados «para vacaciones», como secundarios);
  * en exámenes, solo el núcleo; si no, todos.
@@ -117,6 +130,12 @@ export function habitActive(h: Habit, date: ISODate): boolean {
 
 export function countedHabits(s: Scoring, date: ISODate): { core: Habit[]; extras: Habit[] } {
   const on = (h: Habit) => habitActive(h, date);
+  // Día especial (3.13): solo los hábitos de su lista (gana sobre el viaje y los exámenes).
+  const sp = specialOn(s, date);
+  if (sp) {
+    const ids = new Set(sp.habits);
+    return { core: s.core.filter((h) => ids.has(h.id) && on(h)), extras: s.extras.filter((h) => ids.has(h.id) && on(h)) };
+  }
   if (isTripDay(s, date)) {
     const ids = new Set(s.trip!.habits);
     return { core: s.core.filter((h) => ids.has(h.id) && on(h)), extras: [...s.extras, ...(s.vacation ?? [])].filter((h) => ids.has(h.id) && on(h)) };
@@ -125,8 +144,10 @@ export function countedHabits(s: Scoring, date: ISODate): { core: Habit[]; extra
   return { core: s.core.filter(on), extras: s.extras.filter(on) };
 }
 
-/** Meta del día (en viaje puede ser otra). */
+/** Meta del día (en un día especial o en viaje puede ser otra). */
 export function goalOn(s: Scoring, date: ISODate): number {
+  const sp = specialOn(s, date);
+  if (sp) return sp.dayGoal ?? s.dayGoal;
   return isTripDay(s, date) && s.trip?.dayGoal ? s.trip.dayGoal : s.dayGoal;
 }
 

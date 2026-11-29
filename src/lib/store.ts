@@ -33,16 +33,17 @@ import {
   randomBytes,
   toB64,
 } from './crypto';
-import { todayISO, type ISODate } from './dates';
-import { canSetSick, habitActive } from './engine';
+import { addDays, todayISO, type ISODate } from './dates';
+import { canSetSick, habitActive, specialTypesOf, weekOf } from './engine';
 import type { FocusMark, FocusNap } from './focus';
 import { bedInTime } from './sleep';
 import { summarizeCycle } from './history';
 import { applyMigrations } from './migrations';
 import { chestFromRoll } from './rewards';
+import { itemStars, mergeAppStars, starTotals, type AppStarsIn } from './stars';
 import { sanitizeState } from './sanitize';
 import { AVISOS_DEFAULT } from './autoSleep';
-import type { Accent, AppState, Avisos, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, TextSize, TripMode } from './types';
+import type { Accent, AppState, Avisos, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, TextSize, TripMode } from './types';
 import { deleteVault, readVault, removeLegacyPlaintext, requestPersistence, writeVault, type LockRecord, type VaultRecord } from './vault';
 
 export type Phase = 'loading' | 'setup' | 'locked' | 'unlocked';
@@ -375,7 +376,8 @@ export function initialState(startDate: ISODate, exam: ExamPeriod | null, theme:
     autoLockMinutes: 1,
     createdAt: new Date().toISOString(),
   };
-  return { schema: 2, settings, days: {}, chests: {}, redemptions: [] };
+  // Desde la 3.13 se empieza con ⭐ (en 0) desde el primer día del ciclo.
+  return { schema: 2, settings, days: {}, chests: {}, redemptions: [], stars: { since: startDate, at: settings.createdAt, opening: 0, apps: {} } };
 }
 
 // ---------- Acciones ----------
@@ -578,10 +580,11 @@ export const actions = {
     return chest;
   },
 
+  /** Canjea un premio: se descuentan sus ⭐ (y su precio cuenta para tu presupuesto). */
   redeem(item: CatalogItem) {
     update((st) => ({
       ...st,
-      redemptions: [...st.redemptions, { id: newId('r'), itemId: item.id, name: item.name, price: item.price, at: new Date().toISOString() }],
+      redemptions: [...st.redemptions, { id: newId('r'), itemId: item.id, name: item.name, price: item.price, stars: itemStars(item), at: new Date().toISOString() }],
     }));
   },
 
@@ -604,10 +607,13 @@ export const actions = {
     });
   },
 
-  addCatalogItem(name: string, price: number) {
+  addCatalogItem(name: string, price: number, stars?: number, tier?: number) {
     const clean = name.trim().slice(0, 60);
     if (!clean) return;
-    updateSettings((s) => ({ ...s, catalog: [...s.catalog, { id: newId('p'), name: clean, price: Math.max(0, Math.round(price)), active: true }] }));
+    const item: CatalogItem = { id: newId('p'), name: clean, price: Math.max(0, Math.round(price)), active: true };
+    if (stars !== undefined) item.stars = Math.max(0, Math.round(stars));
+    if (tier !== undefined) item.tier = Math.min(5, Math.max(1, Math.round(tier)));
+    updateSettings((s) => ({ ...s, catalog: [...s.catalog, item] }));
   },
 
   removeCatalogItem(id: string) {
@@ -618,13 +624,100 @@ export const actions = {
     updateSettings((s) => ({ ...s, startDate }));
   },
 
+  /**
+   * Ciclo nuevo: lo de este se guarda en el historial y tus ⭐ pasan al ciclo nuevo (desde mañana, para no contar dos
+   * veces lo de hoy).
+   */
   restartCycle(startDate: ISODate) {
-    update((st) => ({
-      ...archive(st),
-      settings: { ...st.settings, startDate, special: st.settings.special ? { ...st.settings.special, claimedAt: undefined } : null },
-      chests: {},
-      redemptions: [],
-    }));
+    update((st) => {
+      const today = todayISO();
+      const next: AppState = {
+        ...archive(st),
+        settings: { ...st.settings, startDate, special: st.settings.special ? { ...st.settings.special, claimedAt: undefined } : null },
+        chests: {},
+        redemptions: [],
+      };
+      if (st.stars) {
+        const since = startDate > today ? startDate : addDays(today, 1);
+        next.stars = { since, at: new Date().toISOString(), opening: Math.max(0, starTotals(st, today).balance), apps: {} };
+      }
+      return next;
+    });
+  },
+
+  /** ⭐ que publicaron las otras apps en este teléfono (solo números por fecha). Devuelve si llegó algo nuevo. */
+  updateAppStars(incoming: AppStarsIn, today: ISODate): boolean {
+    const st = snap.state;
+    if (!st?.stars || snap.test) return false;
+    const apps = mergeAppStars(st.stars.apps, incoming, st.stars.since, today);
+    if (!apps) return false;
+    commit({ ...st, stars: { ...st.stars, apps } });
+    return true;
+  },
+
+  /**
+   * Día especial (3.13): pone o quita el tipo de ese día. Lo que el tipo marca solo (🏔️ Aventura → Gym) se marca al
+   * elegirlo y se desmarca al quitarlo (solo si lo marcó él). Devuelve cuántos de ese tipo hay en esa semana.
+   */
+  setSpecialDay(date: ISODate, typeId: string | null): { marked: string[]; inWeek: number } {
+    let marked: string[] = [];
+    let inWeek = 0;
+    update((st) => {
+      const s = st.settings;
+      const prevMark = s.specialDays?.[date];
+      const day = st.days[date] ?? { core: {}, extra: {} };
+      const core = { ...day.core };
+      const extra = { ...day.extra };
+      for (const id of prevMark?.m ?? []) {
+        delete core[id];
+        delete extra[id];
+      }
+      const specialDays = { ...(s.specialDays ?? {}) };
+      const type = typeId ? specialTypesOf(s).find((t) => t.id === typeId) : undefined;
+      if (type) {
+        const m: string[] = [];
+        for (const id of type.marks ?? []) {
+          const inCore = s.core.some((h) => h.id === id);
+          const inExtra = s.extras.some((h) => h.id === id);
+          if (inCore && !core[id]) {
+            core[id] = true;
+            m.push(id);
+          } else if (!inCore && inExtra && !extra[id]) {
+            extra[id] = true;
+            m.push(id);
+          }
+        }
+        const mark: SpecialDayMark = m.length ? { t: type.id, m } : { t: type.id };
+        specialDays[date] = mark;
+        marked = m;
+        const w = weekOf(s.startDate, date);
+        inWeek = Object.entries(specialDays).filter(([d, x]) => x.t === type.id && weekOf(s.startDate, d) === w).length;
+      } else delete specialDays[date];
+      return { ...st, settings: { ...s, specialDays }, days: { ...st.days, [date]: { ...day, core, extra, updatedAt: new Date().toISOString() } } };
+    });
+    return { marked, inWeek };
+  },
+
+  /** Guarda un tipo de día especial (nuevo o editado). */
+  upsertSpecialType(t: SpecialDayType) {
+    updateSettings((s) => {
+      const list = specialTypesOf(s);
+      const exists = list.some((x) => x.id === t.id);
+      return { ...s, specialTypes: exists ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t] };
+    });
+  },
+
+  /** Quita un tipo. Si ya lo usaste, se oculta (esos días siguen contando igual). */
+  removeSpecialType(id: string) {
+    updateSettings((s) => {
+      const used = Object.values(s.specialDays ?? {}).some((x) => x.t === id);
+      const list = specialTypesOf(s);
+      return { ...s, specialTypes: used ? list.map((x): SpecialDayType => (x.id === id ? { ...x, hidden: true } : x)) : list.filter((x) => x.id !== id) };
+    });
+  },
+
+  newSpecialTypeId(): string {
+    return newId('d');
   },
 
   setNumber(key: 'weeklyGoal' | 'dayGoal' | 'coreWeight' | 'fundPerWeek', value: number) {

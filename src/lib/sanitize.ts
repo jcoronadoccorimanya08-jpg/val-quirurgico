@@ -1,9 +1,9 @@
 /** Validación del estado (al descifrar y al restaurar respaldos). */
-import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_WEEK, SICK_ITEMS } from './config';
+import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_WEEK, MAX_SPECIAL_TYPES, SICK_ITEMS } from './config';
 import { isValidISODate } from './dates';
 import { isAccent, isTextSize, isTheme } from './look';
 import { isHHMM } from './sleep';
-import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, Redemption, RoutineRun, Settings, SharedGrand, SleepLog, SpecialPrize, Theme, TripMode } from './types';
+import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, Redemption, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, StarApps, StarsState, Theme, TripMode } from './types';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' ? v.trim().slice(0, max) : null);
@@ -103,9 +103,53 @@ function catalog(v: unknown): CatalogItem[] {
     const name = str(c.name, 60);
     if (!id || !name || seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, price: Math.round(num(c.price, 0, 100000, 0)), active: c.active !== false });
+    const item: CatalogItem = { id, name, price: Math.round(num(c.price, 0, 100000, 0)), active: c.active !== false };
+    if (typeof c.stars === 'number') item.stars = Math.round(num(c.stars, 0, 10000, 0));
+    if (typeof c.tier === 'number') item.tier = Math.round(num(c.tier, 1, 5, 1));
+    out.push(item);
   }
   return out.slice(0, 30);
+}
+
+const ids = (v: unknown, max: number): string[] =>
+  Array.isArray(v) ? [...new Set(v.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)))].slice(0, max) : [];
+
+/**
+ * Tus tipos de día especial (3.13). Si no hay (estados de antes), queda sin el campo y se usan los de ejemplo
+ * (`specialTypesOf`): así se nota si una versión vieja lo borró al sincronizar. Una lista vacía se respeta.
+ */
+function specialTypes(v: unknown[]): SpecialDayType[] {
+  const out: SpecialDayType[] = [];
+  const seen = new Set<string>();
+  for (const t of v) {
+    if (!isObj(t)) continue;
+    const id = str(t.id, 40);
+    const name = str(t.name, 40);
+    const habits = ids(t.habits, 30);
+    if (!id || !name || !habits.length || seen.has(id)) continue;
+    seen.add(id);
+    const out1: SpecialDayType = { id, emoji: str(t.emoji, 16) || '✨', name, habits };
+    if (typeof t.dayGoal === 'number') out1.dayGoal = Math.round(num(t.dayGoal, 1, 100, DEFAULT_DAY_GOAL));
+    const marks = ids(t.marks, 5);
+    if (marks.length) out1.marks = marks;
+    if (typeof t.weekMax === 'number') out1.weekMax = Math.round(num(t.weekMax, 1, 7, 1));
+    if (t.hidden === true) out1.hidden = true;
+    out.push(out1);
+  }
+  return out.slice(0, MAX_SPECIAL_TYPES * 2);
+}
+
+function specialDays(v: unknown): Record<string, SpecialDayMark> | undefined {
+  if (!isObj(v)) return undefined;
+  const out: Record<string, SpecialDayMark> = {};
+  for (const [d, m] of Object.entries(v)) {
+    if (!isValidISODate(d) || !isObj(m)) continue;
+    const t = str(m.t, 40);
+    if (!t) continue;
+    const marks = ids(m.m, 5);
+    out[d] = marks.length ? { t, m: marks } : { t };
+  }
+  return out;
 }
 
 function special(v: unknown): SpecialPrize | null {
@@ -178,6 +222,9 @@ function settings(v: unknown): Settings | null {
     const seen = v.sleepSeen.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)).slice(-60);
     if (seen.length) s.sleepSeen = seen;
   }
+  if (Array.isArray(v.specialTypes)) s.specialTypes = specialTypes(v.specialTypes);
+  const sd = specialDays(v.specialDays);
+  if (sd) s.specialDays = sd;
   if (Array.isArray(v.focusApplied)) {
     // «2026-11-29» (Bloque profundo), «2026-11-29:gym» o «2026-11-29:nap:14:05».
     const fa = v.focusApplied.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}(:[a-z0-9-]{1,40}(:\d{2}:\d{2})?)?$/.test(x) && isValidISODate(x.slice(0, 10))).slice(-300);
@@ -213,6 +260,8 @@ function history(v: unknown): CycleSummary[] {
       fundEarned: n(c.fundEarned, 1_000_000),
       redeemed: n(c.redeemed, 1000),
       archivedAt: str(c.archivedAt, 40) ?? '',
+      ...(typeof c.starsEarned === 'number' ? { starsEarned: n(c.starsEarned, 1_000_000) } : {}),
+      ...(typeof c.starsLeft === 'number' ? { starsLeft: n(c.starsLeft, 1_000_000) } : {}),
     });
   }
   return out.slice(-50);
@@ -259,10 +308,31 @@ export function sanitizeState(raw: unknown): AppState | null {
       const name = str(r.name, 60);
       if (!id || !itemId || !name) continue;
       const red: Redemption = { id, itemId, name, price: Math.round(num(r.price, 0, 100000, 0)), at: str(r.at, 40) ?? '' };
+      if (typeof r.stars === 'number') red.stars = Math.round(num(r.stars, 0, 10000, 0));
       state.redemptions.push(red);
     }
   }
   const past = history(raw.history);
   if (past.length) state.history = past;
+  const st = stars(raw.stars);
+  if (st) state.stars = st;
   return state;
+}
+
+/** Tus ⭐ (3.13): desde cuándo, con cuántas empezaste y lo que llegó de las otras apps (solo números por fecha). */
+function stars(v: unknown): StarsState | undefined {
+  if (!isObj(v) || !isValidISODate(v.since)) return undefined;
+  const apps: Record<string, StarApps> = {};
+  if (isObj(v.apps)) {
+    for (const [d, x] of Object.entries(v.apps)) {
+      if (!isValidISODate(d) || !isObj(x)) continue;
+      const day: StarApps = {};
+      for (const k of ['b', 'f', 'd'] as const) {
+        const n = typeof x[k] === 'number' && Number.isFinite(x[k]) ? Math.min(10, Math.max(0, Math.round(x[k] as number))) : 0;
+        if (n) day[k] = n;
+      }
+      if (day.b || day.f || day.d) apps[d] = day;
+    }
+  }
+  return { since: v.since, at: str(v.at, 40) ?? `${v.since}T00:00:00.000Z`, opening: Math.round(num(v.opening, 0, 1_000_000, 0)), apps };
 }

@@ -1,6 +1,7 @@
 import { diffDays, formatLong, plural, type ISODate } from '../lib/dates';
 import { allSegmentProgress, cycleEnd } from '../lib/engine';
-import { fund, nextCatalogGoal, specialStatus } from '../lib/rewards';
+import { specialStatus } from '../lib/rewards';
+import { bestWonStreak, itemStars, itemTier, nextStarGoal, starTotals, tierInfo, tierLevel } from '../lib/stars';
 import { OTHER_NAME, teamFor } from '../lib/team';
 import type { AppState } from '../lib/types';
 import { Icon } from './Icon';
@@ -9,7 +10,6 @@ import { Icon } from './Icon';
 export function GoalCard({ state, today, onOpen }: { state: AppState; today: ISODate; onOpen: () => void }) {
   const s = state.settings;
   const progress = allSegmentProgress(s, state.days, today);
-  const f = fund(s, state, progress);
   const sp = s.special;
   const st = specialStatus(s, progress, today);
   const showSpecial = sp && st.kind !== 'none' && st.kind !== 'claimed' && (!sp.date || today <= sp.date);
@@ -75,22 +75,35 @@ export function GoalCard({ state, today, onOpen }: { state: AppState; today: ISO
     );
   }
 
+  // Desde la 3.13: tu próximo premio en ⭐ (y si su escala todavía no se abrió, qué racha te falta).
   const redeemed = new Set(state.redemptions.map((r) => r.itemId));
-  const next = nextCatalogGoal(s, f.balance, redeemed);
+  const t = starTotals(state, today, progress);
+  const level = tierLevel(bestWonStreak(s, state.days, today));
+  const next = nextStarGoal(s, t.balance, level, redeemed);
   if (!next) return null;
-  const left = Math.max(0, next.price - f.balance);
+  const cost = itemStars(next);
+  const tier = tierInfo(itemTier(next));
+  const locked = tier.level > level;
+  const left = Math.max(0, cost - t.balance);
+  const ready = !locked && left === 0;
   return (
-    <button type="button" className={`goal ${left === 0 ? 'ready' : ''}`} onClick={onOpen} aria-label="Tu meta">
+    <button type="button" className={`goal ${ready ? 'ready' : ''}`} onClick={onOpen} aria-label="Tu meta">
       <span className="goal-icon">
         <Icon name="gift" size={22} />
       </span>
       <span className="goal-body">
         <span className="goal-eyebrow">Tu próximo premio</span>
         <b>{next.name}</b>
-        <span className="goal-sub">{left === 0 ? '¡Ya te alcanza! Canjéalo en Premios.' : `Te faltan Bs ${left} · tienes Bs ${f.balance}`}</span>
+        <span className="goal-sub">
+          {ready
+            ? '¡Ya te alcanza! Canjéalo en Premios.'
+            : locked
+              ? `Se abre en ${tier.emoji} ${tier.name} (racha de ${tier.label}) · tienes ${t.balance} ⭐`
+              : `Te faltan ${left} ⭐ · tienes ${t.balance} ⭐`}
+        </span>
       </span>
       <span className="goal-count">
-        <b>{Math.min(100, Math.round((f.balance / Math.max(1, next.price)) * 100))}%</b>
+        <b>{Math.min(100, Math.round((t.balance / Math.max(1, cost)) * 100))}%</b>
         <small>listo</small>
       </span>
     </button>

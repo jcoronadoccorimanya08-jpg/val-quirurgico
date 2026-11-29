@@ -1,5 +1,5 @@
 import { addDays, type ISODate } from './dates';
-import type { CatalogItem, ExamPeriod, Habit, HabitGuide, SpecialPrize } from './types';
+import type { CatalogItem, ExamPeriod, Habit, HabitGuide, SpecialDayType, SpecialPrize } from './types';
 
 export const APP_NAME = 'Val quirúrgico';
 export const SHORT_NAME = 'Val Q';
@@ -117,15 +117,36 @@ export const DEFAULT_VACATION: Habit[] = [
   { id: 'negocio', name: 'Bloque de negocio' },
 ];
 
-export const DEFAULT_CATALOG: CatalogItem[] = [
-  { id: 'perfume', name: 'Perfume', price: 150, active: true },
-  { id: 'carne', name: 'Carne en un buen lugar', price: 250, active: true },
-  { id: 'experiencia', name: 'Karting o escalada', price: 300, active: true },
-  { id: 'zapatillas', name: 'Zapatillas', price: 400, active: true },
-  { id: 'ropa', name: 'Ropa deportiva', price: 250, active: false },
-  { id: 'gym-extra', name: 'Algo para el gym', price: 200, active: false },
-  { id: 'libro', name: 'Libro o curso', price: 150, active: false },
+/** Premios para empezar en las escalas de abajo (3.13). Genéricos: los tuyos se escriben en la app. */
+export const STARTER_PRIZES: CatalogItem[] = [
+  { id: 'antojo', name: 'Un antojo (helado, salteñas o un café)', price: 20, stars: 10, tier: 1, active: true },
+  { id: 'cine', name: 'Una peli en el cine', price: 50, stars: 20, tier: 2, active: true },
+  { id: 'comida', name: 'Salir a comer', price: 150, stars: 45, tier: 3, active: true },
 ];
+
+export const DEFAULT_CATALOG: CatalogItem[] = [
+  ...STARTER_PRIZES,
+  { id: 'perfume', name: 'Perfume', price: 150, stars: 45, tier: 3, active: true },
+  { id: 'carne', name: 'Carne en un buen lugar', price: 250, stars: 75, tier: 4, active: true },
+  { id: 'experiencia', name: 'Karting o escalada', price: 300, stars: 90, tier: 4, active: true },
+  { id: 'zapatillas', name: 'Zapatillas', price: 400, stars: 120, tier: 5, active: true },
+  { id: 'ropa', name: 'Ropa deportiva', price: 250, stars: 75, tier: 4, active: false },
+  { id: 'gym-extra', name: 'Algo para el gym', price: 200, stars: 60, tier: 3, active: false },
+  { id: 'libro', name: 'Libro o curso', price: 150, stars: 45, tier: 3, active: false },
+];
+
+/**
+ * Días especiales de ejemplo (3.13). Se cambian en Ajustes. Solo cuentan los hábitos de la lista; los demás ni suman
+ * ni restan. Ids de los hábitos de siempre (si no existen en tu lista, simplemente no cuentan).
+ */
+export const DEFAULT_SPECIAL_TYPES: SpecialDayType[] = [
+  { id: 'aventura', emoji: '🏔️', name: 'Aventura', habits: ['sueno', 'rutina', 'gym'], marks: ['gym'] },
+  { id: 'familia', emoji: '👨‍👩‍👧', name: 'Paseo en familia', habits: ['sueno', 'rutina', 'diario', 'meditar'] },
+  { id: 'descanso', emoji: '😌', name: 'Descanso', habits: ['sueno', 'rutina'], weekMax: 1 },
+  { id: 'sin-u', emoji: '🏫', name: 'Sin U', habits: ['sueno', 'rutina', 'gym', 'estudio', 'lectura30', 'anki', 'ajedrez', 'sudoku', 'diario', 'meditar', 'noche'] },
+];
+export const SPECIAL_EMOJIS = ['🏔️', '🚶', '🏍️', '🪂', '👨‍👩‍👧', '😌', '🏫', '🎉', '⚽', '🏖️', '🎂', '🧳'] as const;
+export const MAX_SPECIAL_TYPES = 10;
 
 /** Temporada de exámenes sugerida: desde el inicio hasta el 20 de diciembre (si cae dentro del ciclo). */
 export function defaultExam(start: ISODate): ExamPeriod {
@@ -143,6 +164,15 @@ export function defaultSpecial(start: ISODate): SpecialPrize {
 export const CHEST_LABEL: Record<'bs20' | 'bs50' | 'wildcard' | 'movie', string> = {
   bs20: '+20 Bs al fondo',
   bs50: '+50 Bs al fondo',
+  wildcard: 'Un comodín',
+  movie: 'Noche de peli en tu cuarto',
+};
+
+/** Desde la 3.13 los cofres dan ⭐ en vez de Bs (mismo cofre, así las versiones viejas lo siguen entendiendo). */
+export const CHEST_STARS: Record<'bs20' | 'bs50' | 'wildcard' | 'movie', number> = { bs20: 5, bs50: 10, wildcard: 0, movie: 0 };
+export const CHEST_LABEL_STARS: Record<'bs20' | 'bs50' | 'wildcard' | 'movie', string> = {
+  bs20: '+5 ⭐',
+  bs50: '+10 ⭐',
   wildcard: 'Un comodín',
   movie: 'Noche de peli en tu cuarto',
 };

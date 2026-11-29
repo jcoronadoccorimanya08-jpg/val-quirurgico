@@ -4,7 +4,7 @@
 import { LEMA } from './config';
 import { formatRange, todayISO, type ISODate } from './dates';
 import { allSegmentProgress, cycleStats, dailySeries, habitStats, segmentPct, wonStreak } from './engine';
-import { fund, nextCatalogGoal } from './rewards';
+import { bestWonStreak, itemStars, nextStarGoal, starTotals, tierLevel } from './stars';
 import type { AppState } from './types';
 
 const W = 1080;
@@ -33,11 +33,12 @@ export async function renderReportImage(state: AppState, today: ISODate): Promis
   const seg = current.segment;
   const weekPct = Math.round(segmentPct(seg, s, state.days, today));
   const stats = cycleStats(s, state.days, today);
-  const f = fund(s, state, progress);
+  const t = starTotals(state, today, progress);
+  const level = tierLevel(bestWonStreak(s, state.days, today));
   const streak = wonStreak(s, state.days, today);
   const series = dailySeries(s, state.days, today);
   const core = habitStats(s, state.days, today, 'core');
-  const next = nextCatalogGoal(s, f.balance, new Set(state.redemptions.map((r) => r.itemId)));
+  const next = nextStarGoal(s, t.balance, level, new Set(state.redemptions.map((r) => r.itemId)));
 
   const accent = '#2ee6a8';
   const info = '#5ab6ff';
@@ -107,7 +108,7 @@ export async function renderReportImage(state: AppState, today: ISODate): Promis
   const cards: [string, string, string][] = [
     [`${current.completed}/${seg.length}`, 'días ganados', current.status === 'won' ? accent : text],
     [`${streak}`, 'días seguidos', gold],
-    [`Bs ${f.balance}`, 'en tu fondo', accent],
+    [`${t.balance}`, 'estrellas ⭐', accent],
   ];
   const cw = (W - P * 2 - 40) / 3;
   cards.forEach(([big, small, color], i) => {
@@ -211,7 +212,7 @@ export async function renderReportImage(state: AppState, today: ISODate): Promis
   ctx.fillRect(0, H - 120, W, 120);
   ctx.fillStyle = text;
   ctx.font = `700 30px ${font}`;
-  ctx.fillText(next ? `Próximo premio: ${next.name} (Bs ${next.price})` : LEMA, P, H - 64);
+  ctx.fillText(next ? `Próximo premio: ${next.name} (${itemStars(next)} ⭐)` : LEMA, P, H - 64);
   ctx.fillStyle = muted;
   ctx.font = `500 24px ${font}`;
   ctx.fillText(`Val Q · ${todayISO()}`, P, H - 28);

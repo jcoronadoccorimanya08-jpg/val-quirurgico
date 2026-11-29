@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SyncCard } from '../components/SyncCard';
+import { SpecialTypesEditor } from '../components/SpecialDay';
 import { syncCardProps } from '../lib/syncSetup';
 import { HowItWorks } from '../components/HowItWorks';
 import { Icon } from '../components/Icon';
@@ -391,9 +392,13 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
         </>
       )}
 
+      <SectionTitle>Días especiales</SectionTitle>
+      <SpecialTypesEditor s={s} today={today} />
+      <p className="fine">En Hoy eliges uno con un toque (también para días pasados). Ese día solo cuentan sus hábitos; los demás ni suman ni restan.</p>
+
       <SectionTitle>Premios</SectionTitle>
       <div className="group">
-        <Stepper title="Por semana ganada" note={`Cada semana ganada suma Bs ${s.fundPerWeek} a tu fondo`} value={s.fundPerWeek} min={50} max={300} step={10} prefix="Bs " onChange={(v) => actions.setNumber('fundPerWeek', v)} />
+        <Stepper title="Presupuesto para premios" note={`Bs ${s.fundPerWeek} por semana: la tienda te avisa si un canje lo pasa`} value={s.fundPerWeek} min={0} max={500} step={10} prefix="Bs " onChange={(v) => actions.setNumber('fundPerWeek', v)} />
       </div>
 
       <SectionTitle>Apariencia</SectionTitle>

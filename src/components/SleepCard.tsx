@@ -132,6 +132,15 @@ export function SleepCard({ date, today, log, editable, seen = [] }: { date: ISO
           <a className="btn block" href={SLEEP_PERMISSION_URL}>
             Activar en Ajustes del celular
           </a>
+          <details className="restricted-help">
+            <summary>¿Sale «Función controlada por configuración restringida»?</summary>
+            <p>Android lo bloquea en las apps que no vienen de Play Store. Se desbloquea una sola vez:</p>
+            <ol>
+              <li>Ajustes → Aplicaciones → Rachas.</li>
+              <li>Arriba a la derecha, los tres puntitos ⋮ → «Permitir configuración restringida» (con tu huella o PIN).</li>
+              <li>Vuelve aquí y toca «Activar» otra vez.</li>
+            </ol>
+          </details>
         </div>
       )}
       {editable && date === today && !auto && bridge === 'off' && !filled && <p className="fine">Abre Val Q desde Rachas y tu sueño se calcula solo.</p>}

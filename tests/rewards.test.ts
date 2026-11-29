@@ -27,7 +27,8 @@ describe('fondo de premios', () => {
 
   it('el próximo premio es el más barato que todavía no alcanzas', () => {
     const st = initialState(START, null);
-    expect(nextCatalogGoal(st.settings, 0, new Set())?.name).toBe('Perfume');
+    // Desde la 3.13 la lista de ejemplo empieza con premios chicos (escalas de abajo).
+    expect(nextCatalogGoal(st.settings, 0, new Set())?.name).toBe('Un antojo (helado, salteñas o un café)');
     expect(nextCatalogGoal(st.settings, 200, new Set(['perfume']))?.name).toBe('Carne en un buen lugar');
   });
 });

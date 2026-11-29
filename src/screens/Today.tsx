@@ -11,6 +11,7 @@ import { SleepCard } from "../components/SleepCard";
 import { laPazHour } from "../lib/routine";
 import { SectionTitle } from "../components/ui";
 import { WeekCard } from "../components/WeekCard";
+import { SpecialDayPicker } from "../components/SpecialDay";
 import { APP_NAME, LEMA, SICK_ITEMS, SICK_MAX_DAYS } from "../lib/config";
 import {
   addDays,
@@ -43,12 +44,14 @@ import {
   neededToWin,
   segmentFor,
   segmentProgress,
+  specialOn,
   weights,
   wonStreak,
 } from "../lib/engine";
 import { haptic, toast } from "../lib/feedback";
 import { badgeBlocks, earnedTiers } from "../lib/badges";
 import { wildcards } from "../lib/rewards";
+import { WEEK_STARS } from "../lib/stars";
 import {
   actions,
   biometricSupport,
@@ -85,8 +88,10 @@ export function TodayScreen({
   const editable = isEditable(s, selected, today);
   const playable = lastPlayableDay(s, today);
   const streak = wonStreak(s, state.days, today);
-  const trip = isTripDay(s, selected);
-  const exam = !trip && isExamDay(s, selected);
+  // Día especial (3.13): gana sobre el viaje y los exámenes.
+  const special = specialOn(s, selected);
+  const trip = !special && isTripDay(s, selected);
+  const exam = !special && !trip && isExamDay(s, selected);
   const goal = goalOn(s, selected);
   const counted = countedHabits(s, selected);
   // En el viaje también aparecen los hábitos «para vacaciones» que elegiste.
@@ -99,7 +104,7 @@ export function TodayScreen({
     const h = [...s.core, ...extrasShown].find((x) => x.id === id);
     if (h && notYet(h)) return false;
     return (
-      !trip ||
+      !(trip || special) ||
       counted.core.some((x) => x.id === id) ||
       counted.extras.some((x) => x.id === id)
     );
@@ -164,7 +169,7 @@ export function TodayScreen({
       celebrate("week");
       haptic([20, 60, 20, 60, 40]);
       toast(
-        `¡Semana ${seg.index} ganada! +${s.fundPerWeek} Bs y un cofre en Premios.`,
+        `¡Semana ${seg.index} ganada! +${WEEK_STARS} ⭐ y un cofre en Premios.`,
         "reward",
       );
     } else if (!wasWon && isWon(s, after.days, selected)) {
@@ -364,8 +369,8 @@ export function TodayScreen({
                       ? "Cumpliste los 4 mínimos. Ahora a descansar."
                       : `Te ${sickLeft === 1 ? "falta 1 mínimo" : `faltan ${sickLeft} mínimos`} para ganar el día.`
                     : won
-                      ? trip
-                        ? `Modo viaje · ${countedDone}/${counted.core.length + counted.extras.length} de los que cuentan`
+                      ? special || trip
+                        ? `${special ? `${special.emoji} ${special.name}` : "Modo viaje"} · ${countedDone}/${counted.core.length + counted.extras.length} de los que cuentan`
                         : `Núcleo ${coreDone}/${s.core.length}${exam ? " · modo examen" : ` · secundarios ${extrasDone}/${s.extras.length}`}`
                       : need
                         ? `Te falta ${describeNeed(need)}.`
@@ -383,6 +388,13 @@ export function TodayScreen({
                 núcleo. Ganas con{" "}
                 {Math.ceil((goal / 100) * counted.core.length - 1e-9)} de{" "}
                 {counted.core.length}.
+              </p>
+            )}
+            {special && !sick && (
+              <p className="score-note">
+                {special.emoji} {special.name}: cuentan{" "}
+                {counted.core.length + counted.extras.length} hábitos y ganas
+                con {goal} %. Los demás ni suman ni restan.
               </p>
             )}
             {trip && !sick && (
@@ -441,6 +453,8 @@ export function TodayScreen({
                   : `Ya llevas ${SICK_MAX_DAYS} días seguidos en modo enfermo`}
             </button>
           )}
+
+          {editable && !sick && <SpecialDayPicker s={s} date={selected} />}
 
           {sick && (
             <>
@@ -506,9 +520,11 @@ export function TodayScreen({
             <>
               <SectionTitle
                 aside={
-                  trip
-                    ? `${counted.core.length} cuentan en el viaje`
-                    : `${coreDone}/${s.core.length} · ${Math.round(w.core)}% c/u`
+                  special
+                    ? `${counted.core.length} cuentan hoy`
+                    : trip
+                      ? `${counted.core.length} cuentan en el viaje`
+                      : `${coreDone}/${s.core.length} · ${Math.round(w.core)}% c/u`
                 }
               >
                 Núcleo
@@ -543,7 +559,9 @@ export function TodayScreen({
                         <span className="min">
                           {notYet(h) && h.since
                             ? `Cuenta desde el ${formatLong(h.since)}`
-                            : "No cuenta en el viaje"}
+                            : special
+                              ? `Hoy no cuenta (${special.emoji} ${special.name})`
+                              : "No cuenta en el viaje"}
                         </span>
                       )}
                     </span>
@@ -573,7 +591,9 @@ export function TodayScreen({
                 <>
                   <SectionTitle
                     aside={
-                      trip
+                      special
+                        ? `${counted.extras.length} cuentan hoy`
+                        : trip
                         ? `${counted.extras.length} cuentan en el viaje`
                         : exam
                           ? "no cuentan en exámenes"
@@ -764,7 +784,7 @@ function BeforeStart({
       <div className="card-title">Empieza el {formatLong(s.startDate)}</div>
       <p>
         {left === 1 ? "Falta 1 día." : `Faltan ${left} días.`} Revisa tus
-        premios: cada semana ganada suma {s.fundPerWeek} Bs a tu fondo.
+        premios: ganas ⭐ con cada día ganado y las canjeas en Premios.
       </p>
       <button
         type="button"

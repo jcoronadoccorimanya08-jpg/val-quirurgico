@@ -382,3 +382,81 @@ test('sin permiso en Rachas: te ofrece activar el sueño automático', async ({ 
   const sleep = page.getByRole('region', { name: 'Mi sueño' });
   await expect(sleep.getByRole('link', { name: 'Activar en Ajustes del celular' })).toHaveAttribute('href', /^intent:\/\/sueno#Intent;scheme=rachas;package=io\.github\.jcoronadoccorimanya08\.rachas;end$/);
 });
+
+test('3.13 ⭐: llegan de Mi Diario y Bitácora, la escala se abre con 3 días y canjeas un premio', async ({ page }) => {
+  await onboard(page, { exam: false });
+  // Mi Diario y Bitácora publican solo números y fechas en este teléfono.
+  await page.evaluate(() => {
+    const at = new Date().toISOString();
+    localStorage.setItem('midiario.dias', JSON.stringify({ v: 1, at, days: { '2026-11-07': 1 } }));
+    localStorage.setItem('bitacora.estrellas', JSON.stringify({ v: 1, at, days: { '2026-11-07': 4 } }));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByRole('status').filter({ hasText: 'Desde Mi Diario: ✅ Diario del día' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Diario del día/ })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('nav.nav').getByRole('button', { name: 'Premios' }).click();
+  await expect(page.locator('.fund-amount')).toContainText('5');
+  await expect(page.getByRole('region', { name: 'Tu escala' })).toContainText('Con 3 días ganados seguidos abres 🥉 Bronce');
+  await expect(page.getByLabel('Un antojo (helado, salteñas o un café)', { exact: true })).toContainText('🔒 Se abre en 🥉 Bronce');
+
+  // Tres días ganados seguidos (el núcleo + Anki).
+  const winToday = async () => {
+    await page.locator('nav.nav').getByRole('button', { name: 'Hoy' }).click();
+    for (const name of CORE) await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole('button', { name: /Anki/ }).click();
+    await expect(page.getByLabel('Porcentaje del día')).toContainText('¡Día ganado!');
+  };
+  await winToday();
+  for (const day of ['2026-11-08', '2026-11-09']) {
+    await page.clock.setFixedTime(new Date(`${day}T21:00:00-04:00`));
+    await page.reload();
+    await draw(page, PATTERN);
+    await winToday();
+  }
+  await page.locator('nav.nav').getByRole('button', { name: 'Premios' }).click();
+  await expect(page.getByRole('region', { name: 'Tu escala' })).toContainText('Tu escala: 🥉 Bronce');
+  // 3 días ganados + 4 de Bitácora + 1 del diario = 8: el antojo cuesta 10.
+  await expect(page.locator('.fund-amount')).toContainText('8');
+  await expect(page.getByLabel('Un antojo (helado, salteñas o un café)', { exact: true }).getByRole('button', { name: 'Te faltan 2 ⭐' })).toBeDisabled();
+  await page.evaluate(() => {
+    localStorage.setItem('bitacora.estrellas', JSON.stringify({ v: 1, at: new Date().toISOString(), days: { '2026-11-07': 4, '2026-11-09': 3 } }));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('.fund-amount')).toContainText('11');
+  await page.getByLabel('Un antojo (helado, salteñas o un café)', { exact: true }).getByRole('button', { name: 'Canjear' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Se descuentan 10 ⭐: te quedan 1 ⭐.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Canjear' }).click();
+  await expect(page.locator('.fund-amount')).toContainText('1');
+  await expect(page.getByText('Canjeaste: Un antojo (helado, salteñas o un café) (10 ⭐ · Bs 20)')).toBeVisible();
+});
+
+test('3.13 días especiales: Descanso solo cuenta dormir y la rutina; Aventura marca el gym', async ({ page }) => {
+  await onboard(page, { exam: false });
+  await page.getByRole('button', { name: /¿Día especial\?/ }).click();
+  await page.getByRole('group', { name: 'Elige el día especial' }).getByRole('button', { name: '😌 Descanso' }).click();
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('😌 Descanso: cuentan 2 hábitos');
+  await expect(page.getByRole('button', { name: /^Gym/ })).toContainText('Hoy no cuenta');
+  await page.getByRole('button', { name: /^Dormir/ }).click();
+  await page.getByRole('button', { name: /^Rutina de la mañana/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 100%' })).toBeVisible();
+  await page.getByRole('button', { name: 'Quitar' }).click();
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('Meta: 65%');
+
+  await page.getByRole('button', { name: /¿Día especial\?/ }).click();
+  await page.getByRole('group', { name: 'Elige el día especial' }).getByRole('button', { name: '🏔️ Aventura' }).click();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('¡Día ganado!');
+  await page.getByRole('button', { name: 'Quitar' }).click();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toHaveAttribute('aria-pressed', 'false');
+
+  // En Ajustes se crean los tuyos.
+  await page.locator('nav.nav').getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('button', { name: 'Agregar un día especial' }).click();
+  await page.getByRole('radio', { name: '🪂' }).click();
+  await page.getByPlaceholder('Ej.: Parapente, Cumpleaños…').fill('Parapente');
+  await page.getByRole('region', { name: 'Día especial' }).getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.locator('nav.nav').getByRole('button', { name: 'Hoy' }).click();
+  await page.getByRole('button', { name: /¿Día especial\?/ }).click();
+  await expect(page.getByRole('group', { name: 'Elige el día especial' }).getByRole('button', { name: '🪂 Parapente' })).toBeVisible();
+});

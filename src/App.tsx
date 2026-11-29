@@ -9,6 +9,7 @@ import { allSegmentProgress, lastPlayableDay, weeklyPcts } from './lib/engine';
 import { toast } from './lib/feedback';
 import { useMediaQuery, useToday } from './lib/hooks';
 import { focusMarks, marksText, readFocusDays } from './lib/focus';
+import { diaryMarks, readAppStars, readDiaryDays } from './lib/otherApps';
 import { applyLook, readLook, type Look } from './lib/look';
 import { pendingChests, specialStatus } from './lib/rewards';
 import { actions, currentBackup, getState, lock, onSaveError, useStore } from './lib/store';
@@ -116,6 +117,21 @@ export function App() {
       if (!actions.markFromFocus(marks, naps)) return;
       const what = [marks.length ? `✅ ${marksText(marks)}` : '', naps.length ? '☕ tu siesta en «Mi sueño»' : ''].filter(Boolean).join(' · ');
       toast(`Desde Focus Flow: ${what}`, 'reward');
+    };
+    apply();
+    document.addEventListener('visibilitychange', apply);
+    return () => document.removeEventListener('visibilitychange', apply);
+  }, [phase, today]);
+
+  // Mi Diario marca solo «Diario del día», y las ⭐ de Bitácora, Focus Flow y Mi Diario llegan a Premios.
+  // Todo leído de este teléfono y solo números o fechas (otherApps.ts).
+  useEffect(() => {
+    if (phase !== 'unlocked') return;
+    const apply = () => {
+      const st = getState();
+      if (!st || document.visibilityState !== 'visible') return;
+      if (actions.markFromFocus(diaryMarks(st, readDiaryDays(), today))) toast('Desde Mi Diario: ✅ Diario del día', 'reward');
+      actions.updateAppStars(readAppStars(), today);
     };
     apply();
     document.addEventListener('visibilitychange', apply);

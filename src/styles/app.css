@@ -2813,3 +2813,152 @@ a.btn {
   text-decoration: none;
   color: inherit;
 }
+
+/* 3.13: premios con ⭐, escalas y días especiales */
+.fund-icon.star {
+  font-size: 28px;
+  background: var(--gold-soft);
+}
+.tiers .tier-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tier-pill {
+  flex: 1;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  border-radius: var(--radius-sm, 10px);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.tier-pill.on {
+  filter: none;
+  opacity: 1;
+}
+.tier-pill.now {
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+  transform: scale(1.06);
+}
+.week-stars-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.week-stars-row b {
+  display: block;
+  font-size: 22px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.tier-group {
+  margin-top: 6px;
+}
+.tier-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 2px 6px;
+  font-size: 14px;
+}
+.tier-head span:last-child {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tier-head.open span:last-child {
+  color: var(--accent);
+}
+.reward.locked {
+  opacity: 0.7;
+}
+.reward-lock {
+  margin-top: 8px;
+  font-size: 13.5px;
+}
+.add-prize {
+  margin-top: 12px;
+}
+.add-prize .add-row {
+  padding-top: 8px;
+}
+.special-day {
+  margin-bottom: 12px;
+}
+.special-day.on {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius, 14px);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+}
+.special-day-emoji {
+  font-size: 26px;
+  flex: none;
+}
+.special-day-txt {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 13.5px;
+}
+.special-day-txt span {
+  color: var(--muted);
+}
+.special-day-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.special-chip {
+  min-height: 48px;
+  font-size: 15px;
+}
+.emoji-chip {
+  min-width: 48px;
+  min-height: 48px;
+  font-size: 22px;
+  justify-content: center;
+}
+.emoji-chip[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.special-form .field {
+  margin-top: 4px;
+}
+.restricted-help {
+  margin-top: 10px;
+  font-size: 13.5px;
+}
+.restricted-help summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.restricted-help ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.fund-row > span:first-child {
+  white-space: nowrap;
+}
+.fund-row > span.muted {
+  text-align: right;
+}

@@ -3,6 +3,7 @@ import { badgeBlocks, earnedTiers } from './badges';
 import { countedDays, cycleEnd, cycleStats, lastPlayableDay, allSegmentProgress } from './engine';
 import { minDate, type ISODate } from './dates';
 import { fund } from './rewards';
+import { starTotals } from './stars';
 import type { AppState, CycleSummary } from './types';
 
 /** Resumen del ciclo actual hasta hoy (o null si todavía no empezó). */
@@ -24,5 +25,11 @@ export function summarizeCycle(state: AppState, today: ISODate): CycleSummary | 
     fundEarned: f.earned + f.bonus,
     redeemed: state.redemptions.length,
     archivedAt: new Date().toISOString(),
+    ...(state.stars ? starsPart(state, today, progress) : {}),
   };
+}
+
+function starsPart(state: AppState, today: ISODate, progress: ReturnType<typeof allSegmentProgress>) {
+  const t = starTotals(state, today, progress);
+  return { starsEarned: t.earned, starsLeft: Math.max(0, t.balance) };
 }

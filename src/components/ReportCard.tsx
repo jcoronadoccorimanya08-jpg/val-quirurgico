@@ -3,7 +3,7 @@ import { formatRange, rangeDates, weekdayInitial, type ISODate } from '../lib/da
 import { allSegmentProgress, dayPct, habitStats, isWon, segmentPct } from '../lib/engine';
 import { toast } from '../lib/feedback';
 import { renderReportImage } from '../lib/reportImage';
-import { fund } from '../lib/rewards';
+import { starTotals } from '../lib/stars';
 import type { AppState } from '../lib/types';
 import { Icon } from './Icon';
 
@@ -17,7 +17,7 @@ export function ReportCard({ state, today, report }: { state: AppState; today: I
   if (!current) return null;
   const seg = current.segment;
   const weekPct = Math.round(segmentPct(seg, s, state.days, today));
-  const f = fund(s, state, progress);
+  const stars = starTotals(state, today, progress).balance;
   const core = habitStats(s, state.days, today, 'core');
 
   const shareImage = async () => {
@@ -59,7 +59,7 @@ export function ReportCard({ state, today, report }: { state: AppState; today: I
           <div className="goal-eyebrow">{seg.isFinal ? 'Tramo final' : `Semana ${seg.index}`}</div>
           <div className="card-title">{formatRange(seg.start, seg.end)}</div>
           <div className="muted" style={{ fontSize: 13.5 }}>
-            {current.completed} de {seg.length} días ganados · Bs {f.balance} en tu fondo
+            {current.completed} de {seg.length} días ganados · {stars} ⭐
           </div>
         </div>
         <div className="report-pct">

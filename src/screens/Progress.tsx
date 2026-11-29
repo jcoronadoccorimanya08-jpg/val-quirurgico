@@ -207,7 +207,7 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
                   <b>{formatRange(c.start, c.end)}</b>
                   <span>
                     {c.daysWon} de {c.days} días ganados · promedio {c.avgPct} % · {c.weeksWon}/{c.weeksTotal} semanas · {c.badges}{' '}
-                    {c.badges === 1 ? 'insignia' : 'insignias'} · Bs {c.fundEarned} al fondo
+                    {c.badges === 1 ? 'insignia' : 'insignias'} · {c.starsEarned !== undefined ? `${c.starsEarned} ⭐ ganadas` : `Bs ${c.fundEarned} al fondo`}
                   </span>
                 </div>
               </div>

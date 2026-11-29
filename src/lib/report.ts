@@ -13,11 +13,12 @@ import {
   lastDays,
   moodStats,
   segmentPct,
+  specialOn,
   wonStreak,
   type SegmentStatus,
 } from './engine';
 import { badgeBlocks, earnedTiers } from './badges';
-import { fund } from './rewards';
+import { bestWonStreak, starTotals, tierInfo, tierLevel } from './stars';
 import type { AppState } from './types';
 
 export const STATUS_LABEL: Record<SegmentStatus, string> = {
@@ -33,12 +34,15 @@ export function buildReport(state: AppState, today: ISODate): string {
   const stats = cycleStats(s, state.days, today);
   const progress = allSegmentProgress(s, state.days, today);
   const current = progress.find((p) => today >= p.segment.start && today <= p.segment.end) ?? progress[progress.length - 1];
-  const f = fund(s, state, progress);
+  const t = starTotals(state, today, progress);
+  const level = tierLevel(bestWonStreak(s, state.days, today));
   const week = lastDays(today, 7, s);
   const L: string[] = [];
 
   L.push(`VAL Q · REPORTE · día ${stats.dayNumber} de ${s.cycleLength} (${today})`);
-  if (isTripDay(s, today)) L.push(`Modo viaje hasta el ${s.trip!.to}: cuentan ${s.trip!.habits.length} hábitos (meta ${goalOn(s, today)}%).`);
+  const sp = specialOn(s, today);
+  if (sp) L.push(`Día especial: ${sp.name} (cuentan ${sp.habits.length} hábitos, meta ${goalOn(s, today)}%).`);
+  else if (isTripDay(s, today)) L.push(`Modo viaje hasta el ${s.trip!.to}: cuentan ${s.trip!.habits.length} hábitos (meta ${goalOn(s, today)}%).`);
   else if (isExamDay(s, today)) L.push(`Modo examen hasta el ${s.exam!.to}: solo cuenta el núcleo.`);
   L.push('');
   if (current) {
@@ -50,7 +54,7 @@ export function buildReport(state: AppState, today: ISODate): string {
   L.push('');
   L.push('CICLO');
   L.push(`• Días ganados: ${stats.wonDays} · promedio diario ${stats.avgPct}% · racha actual ${wonStreak(s, state.days, today)} días`);
-  L.push(`• Semanas ganadas: ${stats.segmentsWon} de ${stats.segmentsTotal} · fondo de premios: Bs ${f.balance}`);
+  L.push(`• Semanas ganadas: ${stats.segmentsWon} de ${stats.segmentsTotal} · ⭐ ${t.balance} (escala: ${level ? tierInfo(level).name : 'todavía ninguna'})`);
   const tiers = earnedTiers(badgeBlocks(s, state.days, today));
   L.push(`• Insignias: ${tiers.length ? tiers.join(', ') : 'todavía ninguna'}`);
   const moods = moodStats(s, state.days, week);
