@@ -26,6 +26,7 @@ import {
 } from './engine';
 import { avisosMessage, parseAutoSleep, type AutoSleep } from './autoSleep';
 import type { Accent, AppState, Avisos } from './types';
+import { sendToRojo } from './rojo';
 
 export interface WidgetDay {
   /** Fecha. */
@@ -287,6 +288,7 @@ function sendRaw(msg: string) {
 export function sendWidget(payload: WidgetPayload): void {
   last = JSON.stringify(payload);
   sendRaw(last);
+  sendToRojo(last);
 }
 
 /** Avisos del celular: solo las horas. Rachas los programa. */
