@@ -2,12 +2,33 @@
  * Cambios de una sola vez sobre tus datos, sin perder nada. Cada uno queda anotado en `settings.applied`
  * para no repetirse (si después lo cambias a mano, no vuelve). Funciones puras, con pruebas en tests/migrations.test.ts.
  */
-import { guideSteps, MAX_EXTRAS, MORNING_GUIDE, NIGHT_HABIT, READING_CORE, READING_MIN, READING_NAME, READING_U_NAME, SLEEP_MIN, SLEEP_NAME, STARTER_PRIZES } from './config';
+import {
+  CORE_WEIGHT_314,
+  DEFAULT_EXTRAS,
+  guideSteps,
+  MAX_EXTRAS,
+  MORNING_GUIDE,
+  NIGHT_GUIDE,
+  NIGHT_HABIT,
+  NIGHT_STEPS_313,
+  READING_CORE,
+  READING_GUIDE,
+  READING_MIN,
+  READING_MIN_311,
+  READING_NAME,
+  READING_NAME_311,
+  READING_U_NAME,
+  SLEEP_MIN,
+  SLEEP_NAME,
+  STARTER_PRIZES,
+  TO_CORE_314,
+  WEEKEND_HABITS,
+} from './config';
 import { addDays, type ISODate } from './dates';
-import { allSegmentProgress, buildSegments, cycleEnd, cyclePhase, isWon, segmentFor } from './engine';
+import { allSegmentProgress, buildSegments, cycleEnd, cyclePhase, isWon, segmentFor, type Days } from './engine';
 import { CHEST_BONUS } from './rewards';
 import { starsFromBs, tierForStars } from './stars';
-import type { AppState, CatalogItem, Habit, Settings } from './types';
+import type { AppState, CatalogItem, Habit, PastPlan, Settings } from './types';
 
 /**
  * Lectura 30 min entra al núcleo (día malo: 15 min), con el mismo peso que los otros. Cuenta desde hoy; si hoy ya
@@ -44,7 +65,7 @@ export function clarity311(state: AppState): AppState {
   const s = state.settings;
   if ((s.applied ?? []).includes(ID)) return state;
   const core = s.core.map((h): Habit => {
-    if (h.id === 'lectura30' && h.name === 'Lectura 30 min') return { ...h, name: READING_NAME, ...(h.min === 'Día malo: 15 minutos.' ? { min: READING_MIN } : {}) };
+    if (h.id === 'lectura30' && h.name === 'Lectura 30 min') return { ...h, name: READING_NAME_311, ...(h.min === 'Día malo: 15 minutos.' ? { min: READING_MIN_311 } : {}) };
     if (h.id === 'sueno' && h.name === 'Dormir 23:00 – 6:00') return { ...h, name: SLEEP_NAME, ...(h.min === 'Día malo: acostarte antes de las 00:00 y dormir 7 h.' ? { min: SLEEP_MIN } : {}) };
     if (h.id === 'rutina' && !h.guide) return { ...h, steps: guideSteps(MORNING_GUIDE), guide: MORNING_GUIDE };
     return h;
@@ -102,7 +123,87 @@ export function stars313(state: AppState, today: ISODate): AppState {
   return { ...state, stars: { since, at, opening, apps: {} }, settings: { ...s, catalog, applied } };
 }
 
+// ---------- 3.14 ----------
+
+/**
+ * Desde cuándo vale un cambio de hábitos o de pesos: hoy, o mañana si hoy ya ganaste el día (para no quitártelo).
+ * null si el ciclo todavía no empezó (no hay días pasados que cuidar).
+ */
+export function changeFrom(s: Settings, days: Days, today: ISODate): ISODate | null {
+  const phase = cyclePhase(s, today);
+  if (phase === 'before') return null;
+  if (phase === 'finished') return addDays(today, 1);
+  return isWon(s, days, today) ? addDays(today, 1) : today;
+}
+
+/**
+ * Antes de cambiar tus hábitos o pesos: guarda el plan de ahora para los días anteriores al cambio (`plans`), así
+ * tus días pasados se siguen calculando como eran y ningún día ganado se pierde.
+ */
+export function keepPastPlan(s: Settings, days: Days, today: ISODate): Settings {
+  const from = changeFrom(s, days, today);
+  if (!from || from <= s.startDate) return s;
+  const until = addDays(from, -1);
+  if ((s.plans ?? []).some((p) => p.until >= until)) return s;
+  const plan: PastPlan = { until, core: s.core, extras: s.extras, coreWeight: s.coreWeight, dayGoal: s.dayGoal };
+  return { ...s, plans: [...(s.plans ?? []), plan] };
+}
+
+const sameSteps = (h: Habit, names: string[]) => Boolean(h.guide) && h.guide!.steps.length === names.length && h.guide!.steps.every((x, i) => x.name === names[i]);
+
+/** Un hábito con los textos y pasos de la 3.14 (solo si todavía tenía los de antes: lo que cambiaste a mano no se toca). */
+function refresh314(h: Habit): Habit {
+  if (h.id === 'lectura30') {
+    const next: Habit = { ...h };
+    if (h.name === READING_NAME_311) next.name = READING_NAME;
+    if (h.min === READING_MIN_311) next.min = READING_MIN;
+    if (!h.guide) next.guide = READING_GUIDE;
+    return next;
+  }
+  if (h.id === 'noche' && sameSteps(h, NIGHT_STEPS_313)) return { ...h, guide: NIGHT_GUIDE, steps: guideSteps(NIGHT_GUIDE) };
+  return h;
+}
+
+/**
+ * El orden de hábitos de la 3.14 (función pura, también para un estado nuevo):
+ * - Núcleo: los de siempre + Anki, Meditar, Diario del día y Rutina de la noche (lo que haces sí o sí), y los de fin
+ *   de semana (solo sábado o domingo).
+ * - Secundarios: lo demás (Atrium, ajedrez, sudoku y los que agregaste tú). Suman poquito: el núcleo vale 85 %.
+ * - «Lectura de la U» se guarda para vacaciones: queda una sola lectura de 30 min, con cronómetro.
+ */
+export function layout314(s: Settings): Settings {
+  const all = [...s.core, ...s.extras, ...s.vacation];
+  const base = new Map([...DEFAULT_EXTRAS, NIGHT_HABIT].map((h) => [h.id, h]));
+  const moved: Habit[] = [];
+  for (const id of TO_CORE_314) {
+    if (s.core.some((h) => h.id === id)) continue;
+    const h = s.extras.find((x) => x.id === id) ?? s.vacation.find((x) => x.id === id) ?? base.get(id);
+    if (h) moved.push(structuredClone(h));
+  }
+  const weekend = WEEKEND_HABITS.filter((w) => !all.some((h) => h.id === w.id)).map((w) => structuredClone(w));
+  const movedIds = new Set<string>(TO_CORE_314);
+  const uReading = s.extras.find((h) => h.id === 'lectura');
+  const core = [...s.core, ...moved, ...weekend].map(refresh314);
+  const extras = s.extras.filter((h) => !movedIds.has(h.id) && h.id !== 'lectura').map(refresh314);
+  const vacation = [...s.vacation.filter((h) => !movedIds.has(h.id)), ...(uReading && !s.vacation.some((h) => h.id === 'lectura') ? [uReading] : [])];
+  return { ...s, core, extras, vacation, coreWeight: CORE_WEIGHT_314 };
+}
+
+/**
+ * 3.14, el núcleo nuevo (pedido de la persona): Anki, Meditar, Diario del día y Rutina de la noche pasan al núcleo;
+ * entran los hábitos de fin de semana; una sola lectura con cronómetro; la rutina de la noche nueva (35 min, desde las
+ * 22:00) y su aviso a las 22:00 si seguía a las 23:00. Tus días pasados se calculan como eran (`keepPastPlan`).
+ */
+export function nucleo314(state: AppState, today: ISODate): AppState {
+  const ID = 'nucleo-3-14';
+  const s = state.settings;
+  if ((s.applied ?? []).includes(ID)) return state;
+  let next = layout314(keepPastPlan(s, state.days, today));
+  if (next.avisos?.noche === '23:00') next = { ...next, avisos: { ...next.avisos, noche: '22:00' } };
+  return { ...state, settings: { ...next, applied: [...(s.applied ?? []), ID] } };
+}
+
 /** Todo lo de una sola vez, en orden. Devuelve el mismo objeto si no cambió nada. */
 export function applyMigrations(state: AppState, today: ISODate): AppState {
-  return stars313(addNightRoutine(clarity311(addReadingToCore(state, today)), today), today);
+  return nucleo314(stars313(addNightRoutine(clarity311(addReadingToCore(state, today)), today), today), today);
 }

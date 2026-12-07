@@ -42,10 +42,10 @@ function mark(days: Days, dates: string[], core: string[], extra: string[] = [])
 }
 
 describe('hábitos por defecto', () => {
-  it('núcleo de 5 (con la rutina de la mañana y la lectura de 30 min) y 8 secundarios (con la rutina de la noche)', () => {
+  it('base antes de la 3.14: núcleo de 5 (con la rutina de la mañana y la lectura de 30 min) y 8 secundarios (con la rutina de la noche)', () => {
     const s = settings();
     expect(s.core.map((h) => h.id)).toEqual(['sueno', 'rutina', 'gym', 'estudio', 'lectura30']);
-    expect(s.core[4]).toMatchObject({ name: 'Lectura 30 min (libro tuyo, no de la U)', min: 'Día malo: 15 minutos. En modo examen vale leer de la U.' });
+    expect(s.core[4]).toMatchObject({ name: 'Lectura 30 min', min: 'Día malo: 15 minutos. Vale tu libro o lo de la U.' });
     expect(s.core[0]).toMatchObject({ name: 'Dormir: a la cama a las 23:00' });
     expect(s.core[1]?.steps?.length).toBe(3);
     expect(s.core[1]?.guide?.steps.map((x) => x.min)).toEqual([10, 15, 6]);

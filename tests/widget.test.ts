@@ -41,11 +41,12 @@ describe('resumen para el widget', () => {
 
 describe('widget v2', () => {
   it('núcleo de hoy con nombre corto, frase y color', async () => {
-    const { shortName, streakPhrase } = await import('../src/lib/widget');
+    const { shortFor, shortName, streakPhrase } = await import('../src/lib/widget');
     const st = initialState(START, null);
     st.days['2026-11-12'] = { core: { [DEFAULT_CORE[2]!.id]: true }, extra: {} };
     const p = buildWidgetPayload(st, '2026-11-12');
-    expect(p.core.map((c) => c.n)).toEqual(DEFAULT_CORE.map((h) => shortName(h.name)));
+    expect(p.core.map((c) => c.n)).toEqual(DEFAULT_CORE.map(shortFor));
+    expect(p.core.map((c) => c.n)).toEqual(['Dormir', 'Mañana', 'Gym', 'Estudio', 'Lectura']);
     expect(p.core[2]).toMatchObject({ done: true, counts: true });
     expect(p.accent).toBe('verde');
     expect(shortName('Gym (versión mínima)')).toBe('Gym');

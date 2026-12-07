@@ -8,6 +8,9 @@
  *
  * Desde la 3.13 también: tus ⭐ (`stars`), los días especiales (`specialTypes`, `specialDays`) y las ⭐ de cada premio
  * y de cada canje (por su id).
+ *
+ * Desde la 3.14: los planes anteriores (`plans`), los días de cada hábito (`days`), la semana de reinicio (`restart`,
+ * `backSeen`) y si reclamaste el gran premio (`grand.claimedAt`).
  */
 import type { AppState, DayLog, Habit } from './types';
 
@@ -27,12 +30,15 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
     }
   }
   const s = local.settings;
-  const guides = new Map([...s.core, ...s.extras, ...s.vacation].filter((h) => h.guide).map((h) => [h.id, h.guide!]));
+  const mineById = new Map([...s.core, ...s.extras, ...s.vacation].map((h) => [h.id, h]));
   const fix = (list: Habit[]): Habit[] =>
     list.map((h) => {
-      if (h.guide || !guides.has(h.id)) return h;
-      touched = true;
-      return { ...h, guide: guides.get(h.id) };
+      const mine = mineById.get(h.id);
+      let next = h;
+      if (!h.guide && mine?.guide) next = { ...next, guide: mine.guide };
+      if (!h.days && mine?.days) next = { ...next, days: mine.days };
+      if (next !== h) touched = true;
+      return next;
     });
   const settings = { ...remote.settings, core: fix(remote.settings.core), extras: fix(remote.settings.extras), vacation: fix(remote.settings.vacation) };
   if (!settings.avisos && s.avisos) {
@@ -49,6 +55,23 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
   const fa = [...new Set([...before, ...(s.focusApplied ?? [])])];
   if (fa.length !== before.length) {
     settings.focusApplied = fa.slice(-300);
+    touched = true;
+  }
+  // 3.14: planes anteriores, semana de reinicio y el gran premio reclamado.
+  if (!settings.plans && s.plans) {
+    settings.plans = s.plans;
+    touched = true;
+  }
+  if (settings.restart === undefined && s.restart) {
+    settings.restart = s.restart;
+    touched = true;
+  }
+  if (!settings.backSeen && s.backSeen) {
+    settings.backSeen = s.backSeen;
+    touched = true;
+  }
+  if (settings.grand && !settings.grand.claimedAt && s.grand?.claimedAt) {
+    settings.grand = { ...settings.grand, claimedAt: s.grand.claimedAt };
     touched = true;
   }
   // 3.13: días especiales, ⭐ de los premios y de los canjes.

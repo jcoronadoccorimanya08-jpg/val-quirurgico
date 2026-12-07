@@ -4,7 +4,6 @@ import { DEFAULT_CORE, DEFAULT_EXTRAS, DEFAULT_SPECIAL_TYPES } from '../src/lib/
 import { rangeDates } from '../src/lib/dates';
 import { countedHabits, dayPct, goalOn, isWon, specialOn, specialTypesOf, type Days } from '../src/lib/engine';
 import { stars313 } from '../src/lib/migrations';
-import { diaryMarks } from '../src/lib/otherApps';
 import { sanitizeState } from '../src/lib/sanitize';
 import {
   bestWonStreak,
@@ -150,16 +149,6 @@ describe('días especiales', () => {
     const s = { ...st.settings, specialTypes: specialTypesOf(st.settings).map((t) => (t.id === 'aventura' ? { ...t, hidden: true as const } : t)), specialDays: { '2026-11-20': { t: 'aventura', m: ['gym'] } } };
     expect(specialOn(s, '2026-11-20')?.id).toBe('aventura');
     expect(countedHabits(s, '2026-11-20').core.map((h) => h.id)).toEqual(['sueno', 'gym', 'rutina'].filter((id) => s.core.some((h) => h.id === id)).sort((a, b) => s.core.findIndex((h) => h.id === a) - s.core.findIndex((h) => h.id === b)));
-  });
-});
-
-describe('Mi Diario → «Diario del día»', () => {
-  it('marca solo los días que escribiste en la última semana, sin repetir lo que quitaste', () => {
-    const st = initialState(START, null);
-    st.settings.focusApplied = ['2026-11-20:diario'];
-    st.days['2026-11-21'] = { core: {}, extra: { diario: true } };
-    const marks = diaryMarks(st, { '2026-11-10': 1, '2026-11-20': 1, '2026-11-21': 1, '2026-11-22': 1 }, '2026-11-22');
-    expect(marks).toEqual([{ date: '2026-11-22', kind: 'extra', habit: 'diario', label: 'Diario del día', key: '2026-11-22:diario' }]);
   });
 });
 

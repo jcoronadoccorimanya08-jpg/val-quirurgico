@@ -3,15 +3,17 @@
  * estudio, minutos de cada actividad y sus siestas. Con eso se marcan solos (desde su mínimo, el de día malo):
  *
  * - «Bloque profundo»: estudio de 25 min o más.
- * - «Lectura» (núcleo): lectura libre de 15 min o más (en modo examen también vale la de la U).
+ * - «Lectura» (núcleo): lectura de 15 min o más. Desde la 3.14 hay una sola lectura y vale también la de la U (antes,
+ *   solo en modo examen o si «Lectura de la U» no contaba ese día).
  * - «Gym»: ejercicio de 20 min o más.
- * - «Lectura de la U», «Meditar» y «Anki» (secundarios): 15, 10 y 10 min.
+ * - «Lectura de la U» (si todavía la tienes), «Meditar» y «Anki»: 15, 10 y 10 min. Desde la 3.14 Meditar y Anki son
+ *   del núcleo: se marcan en el grupo donde estén ese día.
  * - La café-siesta queda en «Mi sueño».
  *
  * Nunca se desmarca nada, y lo que quitas a mano no vuelve a marcarse (`focusApplied`). Solo la última semana.
  */
 import { addDays, isValidISODate, type ISODate } from './dates';
-import { habitActive, isExamDay } from './engine';
+import { countedHabits, habitActive, isDone, isExamDay, planOn } from './engine';
 import { isHHMM } from './sleep';
 import type { AppState, HabitKind } from './types';
 
@@ -67,12 +69,13 @@ interface Rule {
   /** Lo que se ve en el aviso. */
   label: string;
   min: number;
-  value: (d: FocusDay, exam: boolean) => number;
+  /** `uOwn`: ese día «Lectura de la U» cuenta aparte (si no, la de la U vale para la lectura de 30 min). */
+  value: (d: FocusDay, exam: boolean, uOwn: boolean) => number;
 }
 
 export const FOCUS_RULES: Rule[] = [
   { habit: 'estudio', kind: 'core', label: 'Bloque profundo', min: FOCUS_MIN, value: (d) => d.m },
-  { habit: 'lectura30', kind: 'core', label: 'Lectura', min: 15, value: (d, exam) => d.a.lec + (exam ? d.a.lecU : 0) },
+  { habit: 'lectura30', kind: 'core', label: 'Lectura', min: 15, value: (d, exam, uOwn) => d.a.lec + (exam || !uOwn ? d.a.lecU : 0) },
   { habit: 'gym', kind: 'core', label: 'Gym', min: 20, value: (d) => d.a.gym },
   { habit: 'lectura', kind: 'extra', label: 'Lectura de la U', min: 15, value: (d) => d.a.lecU },
   { habit: 'meditar', kind: 'extra', label: 'Meditar', min: 10, value: (d) => d.a.med },
@@ -106,13 +109,18 @@ export function focusMarks(state: AppState, days: FocusDays, today: ISODate): { 
     if (!f || d < s.startDate) continue;
     const log = state.days[d];
     const exam = isExamDay(s, d);
+    // Los hábitos que tenía ese día (3.14): Meditar y Anki pueden estar en el núcleo o en secundarios.
+    const plan = planOn(s, d);
+    const uOwn = countedHabits(s, d).extras.some((h) => h.id === 'lectura');
     for (const r of FOCUS_RULES) {
-      const habit = (r.kind === 'core' ? s.core : s.extras).find((h) => h.id === r.habit);
+      const inCore = plan.core.find((h) => h.id === r.habit);
+      const habit = inCore ?? plan.extras.find((h) => h.id === r.habit);
       if (!habit || !habitActive(habit, d)) continue;
+      const kind = inCore ? 'core' : 'extra';
       const key = r.habit === FOCUS_HABIT ? d : `${d}:${r.habit}`;
-      if (applied.has(key) || r.value(f, exam) < r.min) continue;
-      if ((r.kind === 'core' ? log?.core : log?.extra)?.[r.habit]) continue;
-      marks.push({ date: d, kind: r.kind, habit: r.habit, label: r.label, key });
+      if (applied.has(key) || r.value(f, exam, uOwn) < r.min) continue;
+      if (isDone(state.days, d, kind, r.habit)) continue;
+      marks.push({ date: d, kind, habit: r.habit, label: r.label, key });
     }
     for (const x of f.nap) {
       const key = `${d}:nap:${x.at}`;

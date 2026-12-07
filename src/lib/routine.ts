@@ -41,7 +41,8 @@ export function summarize(run: RoutineRun, g: HabitGuide): RoutineSummary | null
     return { name: x.alt && run.alt?.includes(i) ? x.alt : x.name, planned: x.min, real: Math.max(0, Math.round((at - prev) / 60_000)), alt: Boolean(run.alt?.includes(i)) };
   });
   const from = clockOf(run.start);
-  let late = toMin(from) - toMin(g.at);
+  // Sin hora (el cronómetro de la lectura, 3.14): no hay «antes» ni «después».
+  let late = g.at ? toMin(from) - toMin(g.at) : 0;
   if (late < -12 * 60) late += 1440;
   if (late > 12 * 60) late -= 1440;
   return { total: Math.max(1, Math.round((run.end - run.start) / 60_000)), planned: plannedMinutes(g), from, to: clockOf(run.end), late, steps };

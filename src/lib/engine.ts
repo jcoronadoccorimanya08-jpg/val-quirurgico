@@ -1,22 +1,34 @@
 /**
  * Reglas del ciclo. Solo funciones puras: reciben los datos y "hoy". Pruebas en tests/engine.test.ts.
  *
- * - Porcentaje del día: el núcleo vale `coreWeight` (60%) repartido entre sus hábitos y los secundarios
- *   el resto (40%). Se gana el día con `dayGoal` (65%) o más.
+ * - Porcentaje del día: el núcleo vale `coreWeight` (85% desde la 3.14; antes 60%) repartido entre sus hábitos y
+ *   los secundarios el resto (15%). Se gana el día con `dayGoal` (65%) o más.
  * - Modo examen: esos días solo cuenta el núcleo (cada hábito vale lo mismo).
  * - Modo viaje: esos días solo cuentan los hábitos elegidos (los demás ni suman ni restan) y puede tener otra meta.
  * - Día especial (3.13, por fecha): igual que el viaje, con sus hábitos y su meta. Gana sobre el viaje y los exámenes.
  * - Un día salvado con comodín cuenta como ganado.
+ * - 3.14: cada día se calcula con el plan que tenía (`plans`): un cambio de hábitos o de pesos nunca cambia tus días
+ *   pasados. Un hábito con `days` (por ejemplo, solo sábado) solo cuenta esos días. En la semana de reinicio (modo
+ *   «volver») la meta del día es más baja.
  * - Semanas de 7 días desde el inicio; se gana la semana con `weeklyGoal` días ganados (6 de 7).
  *   El último tramo es más corto y su meta baja en lo que le falta para 7.
  */
-import { addDays, diffDays, maxDate, minDate, rangeDates, type ISODate } from './dates';
-import { DEFAULT_SPECIAL_TYPES, SICK_ITEMS, SICK_MAX_DAYS } from './config';
-import type { DayLog, Habit, HabitKind, Settings, SpecialDayType } from './types';
+import { addDays, diffDays, maxDate, minDate, rangeDates, weekday, type ISODate } from './dates';
+import { AWAY_DAYS, DEFAULT_SPECIAL_TYPES, SICK_ITEMS, SICK_MAX_DAYS } from './config';
+import type { DayLog, Habit, HabitKind, PastPlan, Settings, SpecialDayType } from './types';
 
 export type Days = Record<ISODate, DayLog>;
 type Cycle = Pick<Settings, 'startDate' | 'cycleLength'>;
-type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip' | 'specialTypes' | 'specialDays'> & { vacation?: Habit[] };
+type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip' | 'specialTypes' | 'specialDays' | 'plans' | 'restart'> & { vacation?: Habit[] };
+
+/** Con qué hábitos y pesos se calcula un día (3.14): el plan que tenía ese día, o el de ahora. */
+export type Plan = Pick<PastPlan, 'core' | 'extras' | 'coreWeight' | 'dayGoal'>;
+
+export function planOn(s: Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'plans'>, date: ISODate): Plan {
+  let best: PastPlan | undefined;
+  for (const p of s.plans ?? []) if (date <= p.until && (!best || p.until < best.until)) best = p;
+  return best ?? s;
+}
 
 const EPS = 1e-9;
 
@@ -81,10 +93,14 @@ export function habitLabel(h: Habit, start: ISODate, date: ISODate): string {
 
 // ---------- Porcentaje del día ----------
 
-export function isDone(days: Days, date: ISODate, kind: HabitKind, id: string): boolean {
+/**
+ * ¿Lo marcaste ese día? Se mira en los dos grupos: un hábito que pasó de secundario a núcleo (3.14) conserva sus
+ * marcas de antes. Los ids no se repiten entre grupos.
+ */
+export function isDone(days: Days, date: ISODate, _kind: HabitKind, id: string): boolean {
   const log = days[date];
   if (!log) return false;
-  return Boolean(kind === 'core' ? log.core?.[id] : log.extra?.[id]);
+  return Boolean(log.core?.[id] || log.extra?.[id]);
 }
 
 export function coreCount(days: Days, date: ISODate, core: Habit[]): number {
@@ -119,36 +135,49 @@ export function specialOn(s: Pick<Settings, 'specialTypes' | 'specialDays'>, dat
   return specialTypesOf(s).find((t) => t.id === m.t) ?? null;
 }
 
-/**
- * Hábitos que cuentan ese día: en viaje, los elegidos (también los guardados «para vacaciones», como secundarios);
- * en exámenes, solo el núcleo; si no, todos.
- */
-/** ¿Ese día ya cuenta el hábito? Uno agregado con el ciclo en marcha cuenta desde su «since». */
-export function habitActive(h: Habit, date: ISODate): boolean {
-  return !h.since || date >= h.since;
+/** ¿Ese día de la semana le toca? (3.14: un hábito de sábado no aparece ni cuenta el lunes). */
+export function habitOnDay(h: Habit, date: ISODate): boolean {
+  return !h.days || h.days.includes(weekday(date));
 }
 
+/** ¿Ese día ya cuenta el hábito? Uno agregado con el ciclo en marcha cuenta desde su «since», y solo sus días. */
+export function habitActive(h: Habit, date: ISODate): boolean {
+  return (!h.since || date >= h.since) && habitOnDay(h, date);
+}
+
+/**
+ * Hábitos que cuentan ese día: en viaje, los elegidos (también los guardados «para vacaciones», como secundarios);
+ * en exámenes, solo el núcleo; si no, todos. Siempre con el plan de ese día y solo los que le tocan.
+ */
 export function countedHabits(s: Scoring, date: ISODate): { core: Habit[]; extras: Habit[] } {
   const on = (h: Habit) => habitActive(h, date);
+  const p = planOn(s, date);
   // Día especial (3.13): solo los hábitos de su lista (gana sobre el viaje y los exámenes).
   const sp = specialOn(s, date);
   if (sp) {
     const ids = new Set(sp.habits);
-    return { core: s.core.filter((h) => ids.has(h.id) && on(h)), extras: s.extras.filter((h) => ids.has(h.id) && on(h)) };
+    return { core: p.core.filter((h) => ids.has(h.id) && on(h)), extras: p.extras.filter((h) => ids.has(h.id) && on(h)) };
   }
   if (isTripDay(s, date)) {
     const ids = new Set(s.trip!.habits);
-    return { core: s.core.filter((h) => ids.has(h.id) && on(h)), extras: [...s.extras, ...(s.vacation ?? [])].filter((h) => ids.has(h.id) && on(h)) };
+    return { core: p.core.filter((h) => ids.has(h.id) && on(h)), extras: [...p.extras, ...(s.vacation ?? [])].filter((h) => ids.has(h.id) && on(h)) };
   }
-  if (isExamDay(s, date)) return { core: s.core.filter(on), extras: [] };
-  return { core: s.core.filter(on), extras: s.extras.filter(on) };
+  if (isExamDay(s, date)) return { core: p.core.filter(on), extras: [] };
+  return { core: p.core.filter(on), extras: p.extras.filter(on) };
 }
 
-/** Meta del día (en un día especial o en viaje puede ser otra). */
+/** ¿Ese día está en tu semana de reinicio (modo «volver»)? */
+export function isRestartDay(s: Pick<Settings, 'restart'>, date: ISODate): boolean {
+  return Boolean(s.restart && date >= s.restart.from && date <= s.restart.to);
+}
+
+/** Meta del día (en un día especial, en viaje o en la semana de reinicio puede ser otra). */
 export function goalOn(s: Scoring, date: ISODate): number {
+  const base = planOn(s, date).dayGoal;
   const sp = specialOn(s, date);
-  if (sp) return sp.dayGoal ?? s.dayGoal;
-  return isTripDay(s, date) && s.trip?.dayGoal ? s.trip.dayGoal : s.dayGoal;
+  if (sp) return sp.dayGoal ?? base;
+  const goal = isTripDay(s, date) && s.trip?.dayGoal ? s.trip.dayGoal : base;
+  return isRestartDay(s, date) ? Math.min(goal, s.restart!.dayGoal) : goal;
 }
 
 /** Cuánto vale cada hábito que cuenta ese día (en puntos de porcentaje). */
@@ -156,7 +185,8 @@ export function weights(s: Scoring, date: ISODate): { core: number; extra: numbe
   const { core, extras } = countedHabits(s, date);
   if (core.length === 0) return { core: 0, extra: extras.length ? 100 / extras.length : 0 };
   if (extras.length === 0) return { core: 100 / core.length, extra: 0 };
-  return { core: s.coreWeight / core.length, extra: (100 - s.coreWeight) / extras.length };
+  const cw = planOn(s, date).coreWeight;
+  return { core: cw / core.length, extra: (100 - cw) / extras.length };
 }
 
 // ---------- Modo enfermo ----------
@@ -275,25 +305,31 @@ export function segmentPct(seg: Segment, s: Scoring, days: Days, today: ISODate)
 
 // ---------- Rachas ----------
 
-export function currentStreak(days: Days, kind: HabitKind, id: string, s: Cycle, today: ISODate): number {
+/** Racha del hábito. Con `h`, los días que no le tocan (3.14, `days`) se saltan: no cortan la racha. */
+export function currentStreak(days: Days, kind: HabitKind, id: string, s: Cycle, today: ISODate, h?: Habit): number {
   const ref = lastPlayableDay(s, today);
   if (ref < s.startDate) return 0;
+  const skip = (d: ISODate) => Boolean(h?.days) && !habitOnDay(h!, d);
   let d = ref;
-  if (ref === today && !isDone(days, d, kind, id)) d = addDays(d, -1);
+  if (ref === today && (skip(d) || !isDone(days, d, kind, id))) d = addDays(d, -1);
   let n = 0;
-  while (d >= s.startDate && isDone(days, d, kind, id)) {
-    n++;
+  while (d >= s.startDate) {
+    if (!skip(d)) {
+      if (!isDone(days, d, kind, id)) break;
+      n++;
+    }
     d = addDays(d, -1);
   }
   return n;
 }
 
-export function bestStreak(days: Days, kind: HabitKind, id: string, s: Cycle, today: ISODate): number {
+export function bestStreak(days: Days, kind: HabitKind, id: string, s: Cycle, today: ISODate, h?: Habit): number {
   const ref = lastPlayableDay(s, today);
   if (ref < s.startDate) return 0;
   let best = 0;
   let run = 0;
   for (const d of rangeDates(s.startDate, ref)) {
+    if (h?.days && !habitOnDay(h, d)) continue;
     if (isDone(days, d, kind, id)) {
       run++;
       if (run > best) best = run;
@@ -376,8 +412,8 @@ export function habitStats(s: Settings, days: Days, today: ISODate, kind: HabitK
       done,
       counted: dates.length,
       pct: dates.length ? Math.round((done / dates.length) * 100) : 0,
-      current: currentStreak(days, kind, habit.id, s, today),
-      best: bestStreak(days, kind, habit.id, s, today),
+      current: currentStreak(days, kind, habit.id, s, today, habit),
+      best: bestStreak(days, kind, habit.id, s, today, habit),
     };
   });
 }
@@ -409,6 +445,38 @@ export function weeklyPcts(s: Settings, days: Days, today: ISODate): Record<ISOD
     out[seg.start] = Math.round(segmentPct(seg, s, days, today) * 10) / 10;
   }
   return out;
+}
+
+// ---------- Modo «volver» (3.14) ----------
+
+/** ¿Marcaste algo ese día? (un hábito, el modo enfermo o un comodín). */
+export function hasMarks(log: DayLog | undefined): boolean {
+  if (!log) return false;
+  const any = (r: Record<string, boolean> | undefined) => Object.values(r ?? {}).some(Boolean);
+  return any(log.core) || any(log.extra) || Boolean(log.sick) || Boolean(log.wildcard);
+}
+
+/** Días seguidos sin marcar justo antes de hoy y el último día que marcaste. Si hoy ya marcaste algo: 0 (volviste). */
+export function awayFrom(s: Cycle, days: Days, today: ISODate): { n: number; last: ISODate | null } {
+  if (cyclePhase(s, today) !== 'active' || hasMarks(days[today])) return { n: 0, last: null };
+  let n = 0;
+  let d = addDays(today, -1);
+  while (d >= s.startDate && !hasMarks(days[d])) {
+    n++;
+    d = addDays(d, -1);
+  }
+  return { n, last: d >= s.startDate ? d : null };
+}
+
+/**
+ * ¿Te recibe con «Bienvenido de vuelta»? Devuelve los días que estuviste fuera (0 = no). Solo después de 3 días o
+ * más sin marcar, fuera de una semana de reinicio y una sola vez por ausencia (`backSeen`).
+ */
+export function backDays(s: Cycle & Pick<Settings, 'restart' | 'backSeen'>, days: Days, today: ISODate): number {
+  const a = awayFrom(s, days, today);
+  if (a.n < AWAY_DAYS || isRestartDay(s, today)) return 0;
+  if (s.backSeen && (a.last ?? s.startDate) < s.backSeen) return 0;
+  return a.n;
 }
 
 export interface MoodStat {

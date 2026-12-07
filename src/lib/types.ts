@@ -17,7 +17,7 @@ export interface RoutineStep {
 
 /** Rutina guiada (desde la 3.11): un paso a la vez, solo con «Listo». */
 export interface HabitGuide {
-  /** A qué hora piensas empezar («06:00»), para comparar después. */
+  /** A qué hora piensas empezar («06:00»), para comparar después. Vacío: sin hora (el cronómetro de la lectura). */
   at: string;
   steps: RoutineStep[];
 }
@@ -35,6 +35,30 @@ export interface Habit {
   levels?: HabitLevel[];
   /** Desde qué día cuenta (se agregó con el ciclo en marcha): los días anteriores no cambian. */
   since?: ISODate;
+  /**
+   * 3.14: días de la semana en que cuenta (0 = domingo … 6 = sábado), como lavar ropa el sábado. Los otros días no
+   * aparecen ni suman ni restan. Sin esto, todos los días.
+   */
+  days?: number[];
+}
+
+/**
+ * 3.14: cómo se calculaba el día antes de un cambio de hábitos o de pesos. Hasta `until` (inclusive) cada día se
+ * calcula con este plan, así un cambio nunca cambia tus días pasados (ni quita un día ganado).
+ */
+export interface PastPlan {
+  until: ISODate;
+  core: Habit[];
+  extras: Habit[];
+  coreWeight: number;
+  dayGoal: number;
+}
+
+/** 3.14, modo «volver»: una semana de reinicio con meta baja después de unos días sin marcar. */
+export interface RestartWeek {
+  from: ISODate;
+  to: ISODate;
+  dayGoal: number;
 }
 
 export type Theme = 'system' | 'dark' | 'light' | 'black';
@@ -116,6 +140,8 @@ export interface SharedGrand {
   name: string;
   /** Semanas victoriosas necesarias. */
   weeks: number;
+  /** 3.14: se reclama en Val Q (antes, en Bitácora). */
+  claimedAt?: string;
 }
 
 /** Avisos del celular (Rachas 3.13): la hora de cada uno («06:05») o null si está apagado. */
@@ -148,8 +174,14 @@ export interface Settings {
    * como en la 3.10), «2026-11-29:gym» (un hábito) o «2026-11-29:nap:14:05» (una siesta).
    */
   focusApplied?: string[];
-  /** Avisos del celular (Rachas): si no hay, 06:05, 23:00 y 23:30. */
+  /** Avisos del celular (Rachas): si no hay, 06:05, 22:00 (cierre de la noche) y 23:30. */
   avisos?: Avisos;
+  /** 3.14: planes anteriores (ver PastPlan): tus días pasados se calculan como eran. */
+  plans?: PastPlan[];
+  /** 3.14: semana de reinicio (modo «volver»). */
+  restart?: RestartWeek | null;
+  /** 3.14: el último día marcado antes de la ausencia que ya te saludó «Bienvenido de vuelta» (para no repetirlo). */
+  backSeen?: ISODate;
   /** Lo que Rachas propuso para «Mi sueño» y dijiste que no (para no volver a preguntar). */
   sleepSeen?: string[];
   /** Bs por semana para premios (desde la 3.13 es tu presupuesto; antes sumaba al fondo cada semana ganada). */
@@ -239,14 +271,14 @@ export interface Redemption {
   stars?: number;
 }
 
-/** ⭐ que llegaron de las otras apps ese día (solo números): b = Bitácora, f = Focus Flow, d = Mi Diario. */
+/** ⭐ que llegaron de las otras apps ese día (solo números): b = Bitácora, f = Focus Flow, d = Mi Diario (hasta la 3.13). */
 export interface StarApps {
   b?: number;
   f?: number;
   d?: number;
 }
 
-/** Tus ⭐ (3.13): se ganan en las 4 apps y se canjean en la tienda de Val Q. */
+/** Tus ⭐ (3.13): se ganan en tus apps y se canjean en la tienda de Val Q. */
 export interface StarsState {
   /** Desde qué día se ganan ⭐ (cuando llegó la 3.13, o el inicio de un ciclo nuevo). */
   since: ISODate;

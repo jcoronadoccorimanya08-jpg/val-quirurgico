@@ -12,7 +12,7 @@ import { laPazHour } from "../lib/routine";
 import { SectionTitle } from "../components/ui";
 import { WeekCard } from "../components/WeekCard";
 import { SpecialDayPicker } from "../components/SpecialDay";
-import { APP_NAME, LEMA, SICK_ITEMS, SICK_MAX_DAYS } from "../lib/config";
+import { APP_NAME, LEMA, RESTART_DAYS, RESTART_GOAL, SICK_ITEMS, SICK_MAX_DAYS } from "../lib/config";
 import {
   addDays,
   diffDays,
@@ -22,28 +22,32 @@ import {
 } from "../lib/dates";
 import {
   allSegmentProgress,
+  backDays,
   bestStreak,
   buildSegments,
+  canSetSick,
+  countedHabits,
   currentStreak,
   cyclePhase,
   cycleStats,
   dayPct,
-  canSetSick,
+  goalOn,
   habitActive,
-  isSickDay,
-  sickCount,
   habitLabel,
+  habitOnDay,
   isDone,
   isEditable,
-  countedHabits,
-  goalOn,
   isExamDay,
+  isRestartDay,
+  isSickDay,
   isTripDay,
   isWon,
   lastPlayableDay,
   neededToWin,
+  planOn,
   segmentFor,
   segmentProgress,
+  sickCount,
   specialOn,
   weights,
   wonStreak,
@@ -94,14 +98,21 @@ export function TodayScreen({
   const exam = !special && !trip && isExamDay(s, selected);
   const goal = goalOn(s, selected);
   const counted = countedHabits(s, selected);
+  // 3.14: los hábitos que tenía ese día (un día de antes de un cambio se ve como era) y solo los que le tocan
+  // (un hábito de sábado no aparece el lunes).
+  const plan = planOn(s, selected);
+  const coreShown = plan.core.filter((h) => habitOnDay(h, selected));
   // En el viaje también aparecen los hábitos «para vacaciones» que elegiste.
-  const extrasShown = trip
-    ? [...s.extras, ...s.vacation.filter((h) => s.trip!.habits.includes(h.id))]
-    : s.extras;
+  const extrasShown = (trip
+    ? [...plan.extras, ...s.vacation.filter((h) => s.trip!.habits.includes(h.id))]
+    : plan.extras
+  ).filter((h) => habitOnDay(h, selected));
+  const restart = isRestartDay(s, selected) && !special ? s.restart! : null;
+  const away = selected === today ? backDays(s, state.days, today) : 0;
   // Un hábito agregado con el ciclo en marcha no cuenta antes de su fecha («since»).
   const notYet = (h: Habit) => !habitActive(h, selected);
   const countsHabit = (id: string) => {
-    const h = [...s.core, ...extrasShown].find((x) => x.id === id);
+    const h = [...coreShown, ...extrasShown].find((x) => x.id === id);
     if (h && notYet(h)) return false;
     return (
       !(trip || special) ||
@@ -128,8 +139,9 @@ export function TodayScreen({
     : undefined;
   const routines = state.days[selected]?.routines ?? {};
   const hour = laPazHour();
-  const morningHabit = s.core.find((h) => h.id === "rutina" && h.guide);
-  const nightHabit = s.extras.find((h) => h.id === "noche" && h.guide);
+  const morningHabit = [...s.core, ...s.extras].find((h) => h.id === "rutina" && h.guide);
+  // Desde la 3.14 la rutina de la noche es del núcleo.
+  const nightHabit = [...s.core, ...s.extras].find((h) => h.id === "noche" && h.guide);
   // En la mañana de hoy: primero cómo dormiste y tu rutina, arriba de todo.
   const morning =
     selected === today && hour >= 4 && hour < 12 && Boolean(morningHabit);
@@ -188,10 +200,10 @@ export function TodayScreen({
       : selected === addDays(today, -1)
         ? "Ayer"
         : `Hace ${diffDays(selected, today)} días`;
-  const coreDone = s.core.filter((h) =>
+  const coreDone = coreShown.filter((h) =>
     isDone(state.days, selected, "core", h.id),
   ).length;
-  const extrasDone = s.extras.filter((h) =>
+  const extrasDone = extrasShown.filter((h) =>
     isDone(state.days, selected, "extra", h.id),
   ).length;
   const countedDone =
@@ -302,6 +314,41 @@ export function TodayScreen({
             </button>
           )}
 
+          {away > 0 && editable && (
+            <section className="card back-card" aria-label="Bienvenido de vuelta">
+              <span className="card-title">👋 Bienvenido de vuelta</span>
+              <p className="fine" style={{ textAlign: "left" }}>
+                Pasaron {away} días sin marcar. No pasa nada: un día fallado es
+                información, no un fracaso. ¿Empezamos una semana de reinicio?
+                Son {RESTART_DAYS} días en los que ganas el día con{" "}
+                {RESTART_GOAL} %, para retomar el ritmo sin presión.
+              </p>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    actions.startRestart(today);
+                    haptic(12);
+                    toast(
+                      `Semana de reinicio hasta el ${formatLong(addDays(today, RESTART_DAYS - 1))}. ¡Bienvenido!`,
+                      "success",
+                    );
+                  }}
+                >
+                  Empezar semana de reinicio
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => actions.dismissBack(today)}
+                >
+                  Seguir normal
+                </button>
+              </div>
+            </section>
+          )}
+
           {morning && (
             <>
               <SleepCard
@@ -371,9 +418,9 @@ export function TodayScreen({
                     : won
                       ? special || trip
                         ? `${special ? `${special.emoji} ${special.name}` : "Modo viaje"} · ${countedDone}/${counted.core.length + counted.extras.length} de los que cuentan`
-                        : `Núcleo ${coreDone}/${s.core.length}${exam ? " · modo examen" : ` · secundarios ${extrasDone}/${s.extras.length}`}`
+                        : `Núcleo ${coreDone}/${coreShown.length}${exam ? " · modo examen" : ` · secundarios ${extrasDone}/${extrasShown.length}`}`
                       : need
-                        ? `Te falta ${describeNeed(need)}.`
+                        ? `Te ${need.core + need.extra === 1 ? "falta" : "faltan"} ${describeNeed(need)}.`
                         : "Hoy ya no alcanza la meta."}
                 </span>
               </div>
@@ -395,6 +442,24 @@ export function TodayScreen({
                 {special.emoji} {special.name}: cuentan{" "}
                 {counted.core.length + counted.extras.length} hábitos y ganas
                 con {goal} %. Los demás ni suman ni restan.
+              </p>
+            )}
+            {restart && !sick && (
+              <p className="score-note">
+                🔄 Semana de reinicio hasta el {formatLong(restart.to)}: ganas
+                el día con {goal} %. Lo que cuenta es volver al ritmo.
+                {selected === today && editable && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => actions.endRestart(today)}
+                    >
+                      Ya estoy en ritmo: terminarla
+                    </button>
+                  </>
+                )}
               </p>
             )}
             {trip && !sick && (
@@ -524,12 +589,12 @@ export function TodayScreen({
                     ? `${counted.core.length} cuentan hoy`
                     : trip
                       ? `${counted.core.length} cuentan en el viaje`
-                      : `${coreDone}/${s.core.length} · ${Math.round(w.core)}% c/u`
+                      : `${coreDone}/${coreShown.length} · ${Math.round(w.core)}% c/u`
                 }
               >
                 Núcleo
               </SectionTitle>
-              {s.core.map((h) => {
+              {coreShown.map((h) => {
                 const on = isDone(state.days, selected, "core", h.id);
                 return (
                   <div key={h.id} className="habit-wrap">
@@ -566,14 +631,14 @@ export function TodayScreen({
                       )}
                     </span>
                     <span className="streak">
-                      <b>{currentStreak(state.days, "core", h.id, s, today)}</b>
+                      <b>{currentStreak(state.days, "core", h.id, s, today, h)}</b>
                       <span>racha</span>
                       <small>
-                        mejor {bestStreak(state.days, "core", h.id, s, today)}
+                        mejor {bestStreak(state.days, "core", h.id, s, today, h)}
                       </small>
                     </span>
                   </button>
-                  {h.guide && !(morning && h.id === "rutina" && !routines.rutina?.end) && (
+                  {h.guide && !(morning && h.id === "rutina" && !routines.rutina?.end) && !(evening && h.id === "noche") && (
                     <RoutineLine
                       habit={h}
                       run={routines[h.id]}
@@ -597,7 +662,7 @@ export function TodayScreen({
                         ? `${counted.extras.length} cuentan en el viaje`
                         : exam
                           ? "no cuentan en exámenes"
-                          : `${extrasDone}/${s.extras.length} · ${w.extra.toFixed(1).replace(".", ",")}% c/u`
+                          : `${extrasDone}/${extrasShown.length} · ${w.extra.toFixed(1).replace(".", ",")}% c/u`
                     }
                   >
                     Secundarios
@@ -611,6 +676,7 @@ export function TodayScreen({
                         h.id,
                         s,
                         today,
+                        h,
                       );
                       return (
                         <div key={h.id} className="row-wrap">
@@ -674,8 +740,8 @@ export function TodayScreen({
           />
 
           <p className="fine">
-            Márcalo cada noche, antes de las 23:00. Si un día se te pasó, vuelve
-            atrás y corrígelo.
+            Márcalo cada noche, en el cierre de las 22:00. Si un día se te pasó,
+            vuelve atrás y corrígelo.
           </p>
         </>
       )}

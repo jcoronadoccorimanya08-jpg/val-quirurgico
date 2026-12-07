@@ -6,6 +6,7 @@ export const SHORT_NAME = 'Val Q';
 export const LEMA = 'La presión es un privilegio';
 export const CYCLE_LENGTH = 90;
 export const DEFAULT_WEEKLY_GOAL = 6;
+/** Peso del núcleo de la base (3.13). Desde la 3.14 el núcleo nuevo usa CORE_WEIGHT_314. */
 export const DEFAULT_CORE_WEIGHT = 60;
 export const DEFAULT_DAY_GOAL = 65;
 export const DEFAULT_FUND_PER_WEEK = 100;
@@ -22,26 +23,39 @@ export const MORNING_GUIDE: HabitGuide = {
   ],
 };
 
-/** Rutina de la noche guiada (3.11). */
+/** Rutina de la noche guiada (3.14: 35 min, desde las 22:00, con el aviso del cierre de la noche). */
 export const NIGHT_GUIDE: HabitGuide = {
-  at: '23:00',
+  at: '22:00',
   steps: [
-    { name: 'Pendientes de mañana (en Mi Diario)', min: 3 },
-    { name: 'Mochila lista', min: 5 },
-    { name: 'Celular a cargar lejos de la cama', min: 1 },
-    { name: 'Repasar lo difícil', min: 10 },
+    { name: 'Pendientes: decirlos o ponerlos en el calendario', min: 10 },
+    { name: 'Mochila y ropa lista', min: 10 },
+    { name: 'Repasar una materia', min: 15 },
   ],
 };
+
+/** Los pasos de la rutina de la noche hasta la 3.13 (para cambiarlos solo si no los tocaste). */
+export const NIGHT_STEPS_313 = ['Pendientes de mañana (en Mi Diario)', 'Mochila lista', 'Celular a cargar lejos de la cama', 'Repasar lo difícil'];
+
+/** 3.14: la lectura (una sola, 30 min) con cronómetro: es una rutina de un paso, sin hora fija. */
+export const READING_GUIDE: HabitGuide = { at: '', steps: [{ name: 'Leer', min: 30 }] };
 
 /** Los pasos en texto (para verlos en la lista sin abrir la rutina). */
 export const guideSteps = (g: HabitGuide): string[] => g.steps.map((x) => `${x.name}, ${x.min} min${x.alt ? ` (o ${x.alt.charAt(0).toLowerCase()}${x.alt.slice(1)})` : ''}`);
 
 export const SLEEP_NAME = 'Dormir: a la cama a las 23:00';
 export const SLEEP_MIN = 'Día malo: a la cama antes de las 00:00 (igual te levantas a las 6). La siesta se anota aparte.';
-export const READING_NAME = 'Lectura 30 min (libro tuyo, no de la U)';
-export const READING_MIN = 'Día malo: 15 minutos. En modo examen vale leer de la U.';
+/** 3.14: una sola lectura de 30 min (vale tu libro o lo de la U), con cronómetro. */
+export const READING_NAME = 'Lectura 30 min';
+export const READING_MIN = 'Día malo: 15 minutos. Vale tu libro o lo de la U.';
+/** Los textos de la lectura de la 3.11 a la 3.13 (para cambiarlos solo si no los tocaste). */
+export const READING_NAME_311 = 'Lectura 30 min (libro tuyo, no de la U)';
+export const READING_MIN_311 = 'Día malo: 15 minutos. En modo examen vale leer de la U.';
 export const READING_U_NAME = 'Lectura de la U 15 min';
 
+/**
+ * La base de hábitos (núcleo de 5 y 8 secundarios, como en la 3.13). Un estado nuevo pasa además por el cambio de
+ * la 3.14 (`layout314` en migrations.ts): núcleo de 9, hábitos de fin de semana y 3 secundarios.
+ */
 export const DEFAULT_CORE: Habit[] = [
   { id: 'sueno', name: SLEEP_NAME, min: SLEEP_MIN },
   {
@@ -56,8 +70,44 @@ export const DEFAULT_CORE: Habit[] = [
   { id: 'lectura30', name: READING_NAME, min: READING_MIN },
 ];
 
-/** Rutina de la noche: secundario (3.11). */
+/** Rutina de la noche: secundario (3.11); desde la 3.14, núcleo. */
 export const NIGHT_HABIT: Habit = { id: 'noche', name: 'Rutina de la noche', steps: guideSteps(NIGHT_GUIDE), guide: NIGHT_GUIDE };
+
+// ---------- 3.14: núcleo nuevo ----------
+
+/** Lo que pasa de secundario a núcleo en la 3.14 (en este orden, después de los 5 de siempre). */
+export const TO_CORE_314 = ['anki', 'meditar', 'diario', 'noche'] as const;
+/** Peso del núcleo desde la 3.14: el núcleo es lo que haces sí o sí; los secundarios suman poquito (5 % c/u). */
+export const CORE_WEIGHT_314 = 85;
+
+export const SATURDAY = 6;
+export const SUNDAY = 0;
+/** Hábitos de fin de semana (3.14): solo aparecen y cuentan ese día. Se cambian en Ajustes. */
+export const WEEKEND_HABITS: Habit[] = [
+  { id: 'ropa', name: 'Lavar ropa', days: [SATURDAY] },
+  { id: 'cuarto', name: 'Limpiar mi cuarto', days: [SATURDAY] },
+  { id: 'estantes', name: 'Limpiar mis estantes', days: [SATURDAY] },
+  { id: 'cuadernos', name: 'Ordenar cuadernos y tareas', days: [SATURDAY] },
+  { id: 'aseo', name: 'Aseo completo (uñas y todo)', days: [SATURDAY] },
+  { id: 'compras', name: 'Compras para la semana', days: [SUNDAY] },
+];
+
+/** Modo «volver» (3.14): después de estos días seguidos sin marcar, te recibe con «Bienvenido de vuelta». */
+export const AWAY_DAYS = 3;
+/** Semana de reinicio: 7 días con esta meta del día. */
+export const RESTART_DAYS = 7;
+export const RESTART_GOAL = 40;
+
+/** Días de la semana para elegir (0 = domingo), en el orden de acá: lunes primero. */
+export const WEEK_CHIPS: { d: number; l: string; name: string }[] = [
+  { d: 1, l: 'L', name: 'lunes' },
+  { d: 2, l: 'M', name: 'martes' },
+  { d: 3, l: 'M', name: 'miércoles' },
+  { d: 4, l: 'J', name: 'jueves' },
+  { d: 5, l: 'V', name: 'viernes' },
+  { d: 6, l: 'S', name: 'sábado' },
+  { d: 0, l: 'D', name: 'domingo' },
+];
 
 // ---------- Mi sueño ----------
 

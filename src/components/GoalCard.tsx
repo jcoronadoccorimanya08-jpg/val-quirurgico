@@ -2,7 +2,7 @@ import { diffDays, formatLong, plural, type ISODate } from '../lib/dates';
 import { allSegmentProgress, cycleEnd } from '../lib/engine';
 import { specialStatus } from '../lib/rewards';
 import { bestWonStreak, itemStars, itemTier, nextStarGoal, starTotals, tierInfo, tierLevel } from '../lib/stars';
-import { OTHER_NAME, teamFor } from '../lib/team';
+import { teamFor } from '../lib/team';
 import type { AppState } from '../lib/types';
 import { Icon } from './Icon';
 
@@ -46,12 +46,12 @@ export function GoalCard({ state, today, onOpen }: { state: AppState; today: ISO
   // Después del premio especial: el gran premio compartido con Bitácora.
   const g = s.grand;
   const team = g ? teamFor(s, state.days, today) : null;
-  if (g && team && !team.other?.grandClaimed) {
+  if (g && team && !g.claimedAt && !team.other?.grandClaimed) {
     const end = cycleEnd(s);
     const left = diffDays(today, end);
     const ready = team.victories >= g.weeks && today >= end;
     const line = ready
-      ? `¡Lo lograste! Reclámalo en ${OTHER_NAME}.`
+      ? '¡Lo lograste! Reclámalo en Premios.'
       : left < 0
         ? `Te faltaron ${plural(g.weeks - team.victories, 'semana victoriosa', 'semanas victoriosas')}. Va de nuevo en tu próximo ciclo.`
         : `${team.victories} de ${g.weeks} semanas victoriosas`;

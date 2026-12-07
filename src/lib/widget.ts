@@ -15,11 +15,13 @@ import {
   dayNumber,
   dayPct,
   goalOn,
+  habitOnDay,
   isDone,
   isSickDay,
   isWon,
   lastPlayableDay,
   neededToWin,
+  planOn,
   segmentFor,
   segmentProgress,
   wonStreak,
@@ -77,6 +79,23 @@ export interface WidgetPayload extends WidgetFrame {
   ahead: WidgetFrame[];
 }
 
+/** 3.14: nombres cortos de los hábitos de siempre en el widget (el núcleo ahora es más largo). */
+const SHORT_BY_ID: Record<string, string> = {
+  sueno: 'Dormir',
+  rutina: 'Mañana',
+  gym: 'Gym',
+  estudio: 'Estudio',
+  lectura30: 'Lectura',
+  anki: 'Anki',
+  meditar: 'Meditar',
+  diario: 'Diario',
+  noche: 'Noche',
+};
+
+export function shortFor(h: { id: string; name: string }): string {
+  return SHORT_BY_ID[h.id] ?? shortName(h.name);
+}
+
 /** «Gym (versión mínima)» → «Gym». */
 export function shortName(name: string): string {
   const first = name.trim().split(/[\s(·,–-]+/)[0] ?? name;
@@ -125,7 +144,10 @@ export function buildWidgetFrame(state: AppState, today: ISODate): WidgetFrame {
     left: active ? counted.core.filter((h) => !isDone(state.days, today, 'core', h.id)).length + counted.extras.filter((h) => !isDone(state.days, today, 'extra', h.id)).length : 0,
     days,
     week: seg && prog ? { n: seg.index, start: seg.start, len: seg.length, won: prog.completed, goal: seg.goal } : null,
-    core: s.core.map((h) => ({ n: shortName(h.name), done: active && isDone(state.days, today, 'core', h.id), counts: coreIds.has(h.id) })),
+    // El núcleo de ese día (3.14: los de fin de semana solo el sábado o el domingo).
+    core: planOn(s, today)
+      .core.filter((h) => habitOnDay(h, today))
+      .map((h) => ({ n: shortFor(h), done: active && isDone(state.days, today, 'core', h.id), counts: coreIds.has(h.id) })),
     phrase: streakPhrase({ started: phase !== 'before', streak, todayWon, yesterdayWon: yesterday >= s.startDate && isWon(s, state.days, yesterday), dayNumber: day }),
     badges: earnedTiers(badgeBlocks(s, state.days, today)).length,
   };

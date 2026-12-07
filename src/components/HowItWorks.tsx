@@ -9,10 +9,13 @@ import { Icon } from './Icon';
 export const WHATS_NEW = {
   version: __APP_VERSION__,
   items: [
-    '⭐ Premios con estrellas: ganas ⭐ en tus 4 apps (día ganado, día limpio, meta de Focus Flow y día escrito) y las canjeas en Premios. Tu fondo pasó a ⭐ sin perder nada.',
-    '🥉→💎 Escalas: con tu mejor racha abres premios más grandes (3 días Bronce, 1 semana Plata, 2 Oro, 3 Platino, 4 Diamante). Presupuesto: Bs 100 por semana.',
-    '✨ Días especiales: Aventura (cuenta como gym), Paseo en familia, Descanso y Sin U, o los tuyos. Se eligen con un toque en Hoy.',
-    '📓 «Diario del día» se marca solo cuando escribes en Mi Diario (solo viaja la fecha).',
+    '💪 Núcleo nuevo: Anki, Meditar, Diario del día y la rutina de la noche son del núcleo (lo que haces sí o sí). Atrium, ajedrez y sudoku quedan de secundarios y suman poquito. Tus días pasados no cambian.',
+    '🧺 Hábitos de fin de semana: el sábado lavar ropa, limpiar tu cuarto y tus estantes, ordenar cuadernos y tareas y el aseo completo; el domingo, las compras de la semana. Solo aparecen ese día. Los días se cambian en Ajustes.',
+    '📖 Una sola lectura de 30 min, con cronómetro. Vale tu libro o lo de la U.',
+    '🌙 Rutina de la noche nueva (35 min): pendientes, mochila y ropa, y repasar una materia. Te avisa a las 22:00.',
+    '🎧 Tu audio en la rutina de la mañana: lo eliges en Ajustes → Núcleo → Rutina de la mañana y le das play en su paso. Se guarda cifrado solo en este teléfono.',
+    '👋 Si pasan 3 días sin marcar, te recibe con «Bienvenido de vuelta» y una semana de reinicio con meta baja.',
+    '🏆 Los premios y el ánimo viven solo aquí: el gran premio compartido ahora se reclama en Val Q. «Diario del día» lo marcas tú (ya no se lee Mi Diario).',
   ],
 };
 
@@ -53,7 +56,16 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
             <li>
               <b>Días especiales</b> (Hoy → «¿Día especial?»): Aventura, Paseo en familia, Descanso, Sin U o los que crees en Ajustes. Ese día solo cuentan sus hábitos y su meta; Aventura marca solo el gym. Al Descanso te recomiendo máximo uno por semana.
             </li>
-            <li>Márcalo cada noche. Si un día se te pasó, vuelve atrás con la flecha y corrígelo.</li>
+            <li>
+              <b>Días de cada hábito</b> (Ajustes → Núcleo): un hábito de fin de semana (lavar ropa el sábado, las compras el domingo) solo aparece y cuenta ese día; los otros días ni suma ni resta.
+            </li>
+            <li>
+              <b>Un cambio de hábitos o de pesos vale desde hoy</b> (o desde mañana si hoy ya ganaste): tus días pasados se siguen calculando como eran.
+            </li>
+            <li>
+              <b>Modo «volver»:</b> si pasan 3 días o más sin marcar, te recibe con «Bienvenido de vuelta» y te propone una semana de reinicio: 7 días en los que ganas el día con 40 %.
+            </li>
+            <li>Márcalo cada noche (a las 22:00 te llega el cierre de la noche). Si un día se te pasó, vuelve atrás con la flecha y corrígelo.</li>
           </ul>
         </section>
 
@@ -67,10 +79,10 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
               <b>Mi sueño:</b> va en el día en que te levantas. Con 3 toques (me dormí, me levanté, siesta) ves tus horas. Como siempre te levantas a las 6, «Dormir» se cumple por la hora de acostarte: si fue hasta las 00:00, se marca solo.
             </li>
             <li>
-              <b>Con Rachas</b> tu sueño se calcula solo: si la pantalla queda apagada 2 horas o más en la noche, ahí te dormiste; prenderla un ratito en la madrugada no corta. Tú confirmas con un toque. Los avisos del celular (06:05, 23:00 y 23:30) se cambian en Ajustes.
+              <b>Con Rachas</b> tu sueño se calcula solo: si la pantalla queda apagada 2 horas o más en la noche, ahí te dormiste; prenderla un ratito en la madrugada no corta. Tú confirmas con un toque. Los avisos del celular (06:05, 22:00 el cierre de la noche y 23:30 a la cama) se cambian en Ajustes.
             </li>
             <li>
-              <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15), Gym (20), Lectura de la U (15), Meditar (10) y Anki (10), y anota tu café-siesta. <b>Mi Diario</b> marca «Diario del día». Lo que quitas a mano no vuelve.
+              <b>Focus Flow</b> (en este teléfono) marca solos Bloque profundo (25 min), Lectura (15; tu libro o lo de la U), Gym (20), Meditar (10) y Anki (10), y anota tu café-siesta. Lo que quitas a mano no vuelve.
             </li>
           </ul>
         </section>
@@ -82,7 +94,7 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
               <b>Ganas la semana con {s.weeklyGoal} de 7 días ganados.</b> El tramo final es más corto y su meta baja.
             </li>
             <li>
-              <b>1 ⭐</b> por cada día ganado en Val Q (con comodín no), cada día limpio en {OTHER_NAME}, cada día con tu meta en Focus Flow y cada día escrito en Mi Diario. <b>+{WEEK_STARS} ⭐</b> por semana ganada y por escalón de {OTHER_NAME}. Entre las apps solo viajan números.
+              <b>1 ⭐</b> por cada día ganado en Val Q (con comodín no), cada día limpio en {OTHER_NAME} y cada día con tu meta en Focus Flow. <b>+{WEEK_STARS} ⭐</b> por semana ganada y por escalón de {OTHER_NAME}. Entre las apps solo viajan números.
             </li>
             <li>
               Cada semana ganada te da un <b>cofre sorpresa</b> (+5 o +10 ⭐, un comodín o una noche de peli) y cada 2 semanas ganadas, un <b>comodín</b> para salvar un día malo.

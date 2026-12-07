@@ -63,8 +63,8 @@ export function Onboarding({ today, updateBanner }: { today: ISODate; updateBann
               <Icon name="flame" />
             </span>
             <div>
-              <b>4 rachas núcleo</b>
-              <span>Dormir, rutina de la mañana, gym y estudio profundo. Con versión mínima para los días malos.</span>
+              <b>Tu núcleo de cada día</b>
+              <span>Dormir, rutinas de la mañana y de la noche, gym, estudio, lectura, Anki, meditar y diario. Con versión mínima para los días malos. Sábado y domingo suman lo de la casa.</span>
             </div>
           </li>
           <li>
@@ -73,7 +73,7 @@ export function Onboarding({ today, updateBanner }: { today: ISODate; updateBann
             </span>
             <div>
               <b>Gana el día con 65%</b>
-              <span>El núcleo vale 60% y tus secundarios 40%. Gana la semana con 6 de 7 días.</span>
+              <span>El núcleo vale 85% y tus secundarios 15%. Gana la semana con 6 de 7 días.</span>
             </div>
           </li>
           <li>
@@ -169,7 +169,7 @@ export function Onboarding({ today, updateBanner }: { today: ISODate; updateBann
         <StepDots step={2} />
         <div>
           <h1 className="onb-title">¿Estás en exámenes?</h1>
-          <p className="muted">En modo examen solo cuenta el núcleo: ganas el día con 3 de 4. Tus secundarios suman en el historial, pero no te restan.</p>
+          <p className="muted">En modo examen solo cuenta el núcleo (cada hábito vale lo mismo): ganas el día con el 65% de él. Tus secundarios suman en el historial, pero no te restan.</p>
         </div>
         <section>
           <button type="button" className="choice" aria-pressed={examOn} onClick={() => setExamOn(true)}>

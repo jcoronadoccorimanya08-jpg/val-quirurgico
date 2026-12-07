@@ -11,7 +11,7 @@ import { ReportCard } from '../components/ReportCard';
 import { checkForUpdate } from '../components/UpdateBanner';
 import { ConfirmDialog, ScreenHeader, SectionTitle } from '../components/ui';
 import { canShareFiles, downloadBackupText, parseBackup, serializeBackup, shareBackupText } from '../lib/backup';
-import { AUTOLOCK_OPTIONS, MAX_EXTRAS, defaultExam } from '../lib/config';
+import { AUTOLOCK_OPTIONS, MAX_EXTRAS, WEEK_CHIPS, defaultExam } from '../lib/config';
 import { addDays, diffDays, formatLong, formatShort, isValidISODate, localDateOf, maxDate, nextMonday, plural, weekday, type ISODate } from '../lib/dates';
 import { cyclePhase, habitLabel } from '../lib/engine';
 import { toast } from '../lib/feedback';
@@ -238,7 +238,8 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
               aria-label="Modo viaje"
               onClick={() => {
                 const from = maxDate(today, s.startDate);
-                actions.setTrip(s.trip ? null : { from, to: addDays(from, 6), habits: s.core.map((h) => h.id) });
+                // Lo de la casa del fin de semana no viaja contigo (si quieres, lo sumas abajo).
+                actions.setTrip(s.trip ? null : { from, to: addDays(from, 6), habits: s.core.filter((h) => !h.days).map((h) => h.id) });
               }}
             >
               <i />
@@ -312,7 +313,7 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
           note={`Núcleo ${s.coreWeight}% · secundarios ${100 - s.coreWeight}%`}
           value={s.coreWeight}
           min={40}
-          max={80}
+          max={95}
           step={5}
           suffix="%"
           onChange={(v) => actions.setNumber('coreWeight', v)}
@@ -325,22 +326,33 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
         </Item>
       </div>
 
-      <SectionTitle>Núcleo</SectionTitle>
+      <SectionTitle aside={`${s.core.length}`}>Núcleo</SectionTitle>
       <div className="group">
         {s.core.map((h, i) => (
           <div key={h.id} className="habit-edit">
             <div className="tag">Núcleo {i + 1}</div>
             <TextField value={h.name} label={`Nombre del núcleo ${i + 1}`} onCommit={(name) => name && actions.updateHabit('core', h.id, { name })} />
             <TextField value={h.min ?? ''} label={`Versión mínima del núcleo ${i + 1}`} placeholder="Versión mínima para un día malo" onCommit={(min) => actions.updateHabit('core', h.id, { min })} />
+            <DayChips habit={h} />
             {h.guide && (
               <details className="routine-details">
-                <summary>Pasos de la rutina guiada</summary>
+                <summary>{h.guide.steps.length === 1 ? 'Cronómetro' : 'Pasos de la rutina guiada'}</summary>
                 <RoutineEditor habit={h} />
               </details>
             )}
+            {s.core.length > 1 && (
+              <button type="button" className="link-btn" onClick={() => actions.coreToVacation(h.id)}>
+                Guardar para vacaciones
+              </button>
+            )}
           </div>
         ))}
+        <AddHabit core />
       </div>
+      <p className="fine" style={{ marginTop: 8, textAlign: 'left' }}>
+        Los días (L M M J V S D) dicen cuándo cuenta: un hábito de sábado no aparece ni resta el lunes. Un cambio vale desde
+        hoy: tus días pasados no cambian.
+      </p>
 
       <SectionTitle aside={`${s.extras.length}/${MAX_EXTRAS}`}>Secundarios</SectionTitle>
       <div className="group">
@@ -359,7 +371,7 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
             </button>
           </div>
         ))}
-        {s.extras.length < MAX_EXTRAS && <AddExtra />}
+        {s.extras.length < MAX_EXTRAS && <AddHabit />}
       </div>
       {s.extras
         .filter((h) => h.guide)
@@ -383,9 +395,14 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
                   <b>{h.name}</b>
                   <span>Guardado. No cuenta hasta que lo actives.</span>
                 </div>
-                <button type="button" className="btn sm" disabled={s.extras.length >= MAX_EXTRAS} onClick={() => actions.fromVacation(h.id)}>
-                  Activar
-                </button>
+                <div className="btn-row">
+                  <button type="button" className="btn sm ghost" onClick={() => actions.vacationToCore(h.id)}>
+                    Al núcleo
+                  </button>
+                  <button type="button" className="btn sm" disabled={s.extras.length >= MAX_EXTRAS} onClick={() => actions.fromVacation(h.id)}>
+                    Activar
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -453,7 +470,7 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
       <SectionTitle>📱 Avisos del celular (Rachas)</SectionTitle>
       <div className="group">
         <AvisoRow title="☀️ Buenos días" note="Suena como alarma hasta que la toques: tu rutina te espera." field="manana" value={avisosOf(s.avisos).manana} def="06:05" />
-        <AvisoRow title="🌙 Rutina de la noche" note="Pendientes, mochila y el celular a cargar lejos de la cama." field="noche" value={avisosOf(s.avisos).noche} def="23:00" />
+        <AvisoRow title="🌙 Cierre de la noche" note="Tu diario, la rutina de la noche (pendientes, mochila y repaso) y cerrar el día en cada app." field="noche" value={avisosOf(s.avisos).noche} def="22:00" />
         <AvisoRow title="😴 A la cama" note="Te dice cuántas horas duermes si te acuestas ya." field="cama" value={avisosOf(s.avisos).cama} def="23:30" />
       </div>
       <p className="fine" style={{ marginTop: 8, textAlign: 'left' }}>
@@ -726,11 +743,11 @@ function BackupPattern({ record, onClose, onOpened }: { record: Pick<VaultRecord
 const WIDGET_TEXT: Record<BridgeStatus, { title: string; note: string }> = {
   off: {
     title: 'Abre Val Q desde la app Rachas',
-    note: 'Así tu widget muestra tu racha, cambia de día solo y a las 22:30 te recuerda anotar tu lista.',
+    note: 'Así tu widget muestra tu racha, cambia de día solo y te llegan tus avisos (mañana, cierre de la noche y a la cama).',
   },
   connecting: { title: 'Conectando con el widget…', note: 'Toma un momento. Si no cambia, cierra y abre Val Q desde el ícono de Rachas.' },
   ready: { title: 'Conectando con el widget…', note: 'Toma un momento. Si no cambia, cierra y abre Val Q desde el ícono de Rachas.' },
-  saved: { title: 'Widget conectado ✓', note: 'Se actualiza cada vez que marcas algo. A las 22:30 te recuerda anotar tu lista.' },
+  saved: { title: 'Widget conectado ✓', note: 'Se actualiza cada vez que marcas algo. Tus avisos salen a las horas que elegiste abajo.' },
 };
 
 /** Si Val Q se abrió desde la app Rachas y el widget ya recibió tu resumen. */
@@ -825,30 +842,70 @@ function TextField({ value, label, placeholder, onCommit }: { value: string; lab
   );
 }
 
-function AddExtra() {
-  const [name, setName] = useState('');
-  const add = () => {
-    if (!name.trim()) return;
-    actions.addExtra(name);
-    setName('');
-    toast('Hábito agregado.');
+/** «sábado», «sábado y domingo» o «L, M y V». */
+function daysText(days: number[]): string {
+  const names = WEEK_CHIPS.filter((c) => days.includes(c.d)).map((c) => c.name);
+  if (names.length <= 2) return `solo ${names.join(' y ')}`;
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+}
+
+/** 3.14: en qué días cuenta un hábito (todos prendidos = todos los días). */
+function DayChips({ habit }: { habit: Habit }) {
+  const on = (d: number) => !habit.days || habit.days.includes(d);
+  const toggle = (d: number) => {
+    const now = WEEK_CHIPS.map((c) => c.d).filter(on);
+    const next = now.includes(d) ? now.filter((x) => x !== d) : [...now, d];
+    if (!next.length) return;
+    actions.setHabitDays(habit.id, next);
   };
   return (
-    <div className="add-row">
-      <input
-        className="field"
-        type="text"
-        value={name}
-        maxLength={80}
-        placeholder="Nuevo secundario"
-        aria-label="Nuevo secundario"
-        enterKeyHint="done"
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && add()}
-      />
-      <button type="button" className="btn primary" aria-label="Agregar hábito" onClick={add} disabled={!name.trim()}>
-        <Icon name="plus" size={20} />
-      </button>
-    </div>
+    <details className="routine-details">
+      <summary>Días: {habit.days ? daysText(habit.days) : 'todos'}</summary>
+      <div className="day-chips" role="group" aria-label={`Días de ${habit.name}`}>
+        {WEEK_CHIPS.map((c) => (
+          <button key={c.d} type="button" aria-pressed={on(c.d)} aria-label={`${habit.name}: ${c.name}`} onClick={() => toggle(c.d)}>
+            {c.l}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** Agregar un hábito: secundario, o del núcleo (3.14; con «Solo fin de semana» queda para sábado y domingo). */
+function AddHabit({ core = false }: { core?: boolean }) {
+  const [name, setName] = useState('');
+  const add = (days?: number[]) => {
+    if (!name.trim()) return;
+    if (core) actions.addCore(name, days);
+    else actions.addExtra(name);
+    setName('');
+    toast(days ? 'Hábito de fin de semana agregado. Cambia sus días si quieres.' : 'Hábito agregado.');
+  };
+  const label = core ? 'Nuevo hábito del núcleo' : 'Nuevo secundario';
+  return (
+    <>
+      <div className="add-row">
+        <input
+          className="field"
+          type="text"
+          value={name}
+          maxLength={80}
+          placeholder={label}
+          aria-label={label}
+          enterKeyHint="done"
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+        />
+        <button type="button" className="btn primary" aria-label={core ? 'Agregar al núcleo' : 'Agregar hábito'} onClick={() => add()} disabled={!name.trim()}>
+          <Icon name="plus" size={20} />
+        </button>
+      </div>
+      {core && name.trim() && (
+        <button type="button" className="link-btn" onClick={() => add([6, 0])}>
+          Agregar solo para el fin de semana
+        </button>
+      )}
+    </>
   );
 }

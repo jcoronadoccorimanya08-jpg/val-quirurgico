@@ -2,9 +2,10 @@
  * Rutina guiada: un paso a la vez y solo «Listo». Si te pasas del tiempo, igual cuenta (es un hábito, no un
  * examen). Al terminar: «Completada en 31 min · sáb 29 nov · 6:04 → 6:35», y el hábito se marca solo.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { celebrate } from './Confetti';
 import { Icon } from './Icon';
+import { AudioSettings, audioStepFor, RoutineAudioButton, useAudioMeta, useRoutinePlayer } from './RoutineAudio';
 import { formatLong, type ISODate } from '../lib/dates';
 import { haptic, toast } from '../lib/feedback';
 import { clockOf, currentStep, plannedMinutes, summarize, type RoutineSummary } from '../lib/routine';
@@ -17,6 +18,7 @@ const mmss = (ms: number) => {
 };
 
 function lateText(sum: RoutineSummary, at: string): string {
+  if (!at) return '';
   if (Math.abs(sum.late) <= 5) return `a tu hora (${at})`;
   return sum.late > 0 ? `${sum.late} min después de tus ${at}` : `${-sum.late} min antes de tus ${at}`;
 }
@@ -35,7 +37,15 @@ export function RoutineLine({ habit, run, date, today, onOpen, compact = false }
   }
   if (date !== today) return null;
   const step = currentStep(run, g);
-  const text = run && step ? `Seguir tu rutina (paso ${step + 1} de ${g.steps.length})` : `Empezar rutina guiada · ${plannedMinutes(g)} min`;
+  // 3.14: una rutina de un solo paso es un cronómetro (la lectura de 30 min).
+  const timer = g.steps.length === 1;
+  const text = timer
+    ? run
+      ? 'Seguir el cronómetro'
+      : `Empezar cronómetro · ${plannedMinutes(g)} min`
+    : run && step
+      ? `Seguir tu rutina (paso ${step + 1} de ${g.steps.length})`
+      : `Empezar rutina guiada · ${plannedMinutes(g)} min`;
   // En la lista de hábitos va discreta; arriba (en la mañana o en la noche), como botón grande.
   return (
     <button type="button" className={compact ? 'routine-line start' : 'btn primary block routine-start'} onClick={onOpen}>
@@ -75,6 +85,15 @@ export function RoutineOverlay({ habit, run, date, onClose }: { habit: Habit; ru
   const since = run ? (run.done[i - 1] ?? run.start) : now;
   const stepMs = Math.max(0, now - since);
   const over = step ? stepMs > step.min * 60_000 : false;
+  // 3.14: tu audio (si lo elegiste para este paso) y un aviso suave cuando se cumple el tiempo del paso.
+  const audioStep = audioStepFor(useAudioMeta(), habit);
+  const player = useRoutinePlayer();
+  const showAudio = audioStep !== null && (i === audioStep || player.playing);
+  const wasOver = useRef(over);
+  useEffect(() => {
+    if (over && !wasOver.current) haptic([30, 80, 30]);
+    wasOver.current = over;
+  }, [over]);
 
   const done = (alt: boolean) => {
     haptic(15);
@@ -105,7 +124,8 @@ export function RoutineOverlay({ habit, run, date, onClose }: { habit: Habit; ru
           <p className="routine-when">
             {formatLong(date)} · {sum.from} → {sum.to}
           </p>
-          <p className="fine">Empezaste {lateText(sum, g.at)}. Lo que cuenta es hacerlo.</p>
+          <p className="fine">{g.at ? `Empezaste ${lateText(sum, g.at)}. ` : ''}Lo que cuenta es hacerlo.</p>
+          {player.playing && <RoutineAudioButton player={player} />}
           <ul className="routine-steps">
             {sum.steps.map((x, k) => (
               <li key={k}>
@@ -137,6 +157,7 @@ export function RoutineOverlay({ habit, run, date, onClose }: { habit: Habit; ru
           </div>
           <p className="fine">{over ? 'Sin apuro: lo que cuenta es hacerlo.' : run ? `Empezaste a las ${clockOf(run.start)}` : ' '}</p>
           <div className="routine-actions">
+            {showAudio && <RoutineAudioButton player={player} />}
             <button type="button" className="btn primary block routine-ok" onClick={() => done(false)}>
               ✓ Listo
             </button>
@@ -162,6 +183,7 @@ export function RoutineEditor({ habit }: { habit: Habit }) {
   const step = (k: number, patch: Partial<RoutineStep>) => put({ ...cur, steps: cur.steps.map((x, j) => (j === k ? { ...x, ...patch } : x)) });
   return (
     <div className="routine-edit">
+      {habit.id === 'rutina' && <AudioSettings habit={habit} />}
       <label className="routine-at">
         <span>Empiezas a las</span>
         <input className="field time-field" type="time" value={cur.at} onChange={(e) => e.target.value && put({ ...cur, at: e.target.value })} />

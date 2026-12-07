@@ -47,7 +47,7 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
 
   return (
     <>
-      <ScreenHeader eyebrow="Premios" title="Tus estrellas" subtitle="Las ganas en tus 4 apps y las canjeas aquí" />
+      <ScreenHeader eyebrow="Premios" title="Tus estrellas" subtitle="Las ganas en Val Q, Bitácora y Focus Flow, y las canjeas aquí" />
 
       <section className="card fund" aria-label="Tus estrellas">
         <div className="fund-top">
@@ -235,9 +235,10 @@ export function RewardsScreen({ state, today }: { state: AppState; today: ISODat
   );
 }
 
-/** «Val Q 12 · Bitácora 5 · Focus 8 · Diario 6 · semanas +3 · de antes 30 · canjeado −45». */
+/** «Val Q 12 · Bitácora 5 · Focus 8 · semanas +3 · de antes 30 · canjeado −45». Mi Diario (hasta la 3.13) solo si te dio ⭐. */
 function breakdown(t: StarTotals): string {
-  const parts = [`Val Q ${t.days}`, `Bitácora ${t.apps.b}`, `Focus ${t.apps.f}`, `Diario ${t.apps.d}`];
+  const parts = [`Val Q ${t.days}`, `Bitácora ${t.apps.b}`, `Focus ${t.apps.f}`];
+  if (t.apps.d) parts.push(`Diario ${t.apps.d}`);
   if (t.weeks) parts.push(`semanas +${t.weeks}`);
   if (t.chests) parts.push(`cofres +${t.chests}`);
   if (t.opening) parts.push(`de antes ${t.opening}`);
@@ -310,12 +311,14 @@ function WeekStars({ state, today }: { state: AppState; today: ISODate }) {
         <span>
           <b>{sum.f}</b> Focus Flow
         </span>
-        <span>
-          <b>{sum.d}</b> Diario
-        </span>
+        {sum.d > 0 && (
+          <span>
+            <b>{sum.d}</b> Diario
+          </span>
+        )}
       </div>
       <p className="fine">
-        1 ⭐ por día ganado en Val Q, día limpio en Bitácora, día con tu meta en Focus Flow y día escrito en tu diario. +{WEEK_STARS} por semana ganada y por escalón de Bitácora. Abre cada app en este celular para que lleguen sus ⭐.
+        1 ⭐ por día ganado en Val Q, día limpio en Bitácora y día con tu meta en Focus Flow. +{WEEK_STARS} por semana ganada y por escalón de Bitácora. Abre cada app en este celular para que lleguen sus ⭐.
       </p>
     </section>
   );
@@ -550,15 +553,17 @@ function SharedGrandCard({ state, today }: { state: AppState; today: ISODate }) 
     );
   const team = teamFor(s, state.days, today);
   const end = cycleEnd(s);
-  const claimed = Boolean(team.other?.grandClaimed);
+  // 3.14: se reclama aquí, en Val Q (si ya lo habías reclamado en Bitácora, también cuenta).
+  const claimedHere = Boolean(g.claimedAt);
+  const claimed = claimedHere || Boolean(team.other?.grandClaimed);
   const ready = !claimed && team.victories >= g.weeks && today >= end;
   const hint = !team.other
     ? `Abre ${OTHER_NAME} en este teléfono para sumar sus semanas.`
     : !team.aligned
       ? `${OTHER_NAME} tiene otro inicio de ciclo. Pon la misma fecha en las dos apps para que las semanas coincidan.`
       : ready
-        ? `¡Lo lograste! Reclámalo en ${OTHER_NAME}.`
-        : `Se reclama en ${OTHER_NAME} el último día del ciclo.`;
+        ? '¡Lo lograste!'
+        : 'Se reclama aquí el último día del ciclo.';
   return (
     <section className={`card special ${ready ? 'ready' : ''}`} aria-label="Gran premio compartido">
       <div className="reward-head">
@@ -575,7 +580,7 @@ function SharedGrandCard({ state, today }: { state: AppState; today: ISODate }) 
       </div>
       {claimed ? (
         <div className="claimed-note">
-          <Icon name="check" size={16} /> Reclamado en {OTHER_NAME}
+          <Icon name="check" size={16} /> {claimedHere ? 'Reclamado' : `Reclamado en ${OTHER_NAME}`}
         </div>
       ) : (
         <>
@@ -588,6 +593,20 @@ function SharedGrandCard({ state, today }: { state: AppState; today: ISODate }) 
           <p className="muted" style={{ marginTop: 8, fontSize: 13.5 }}>
             Semana victoriosa: el promedio de Val Q y {OTHER_NAME} llega a {VICTORY_PCT} %. {hint}
           </p>
+          {ready && (
+            <button
+              type="button"
+              className="btn gold block"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                actions.claimGrand();
+                celebrate('week');
+                toast(`¡${g.name}! Te lo ganaste.`, 'reward');
+              }}
+            >
+              <Icon name="trophy" size={18} /> Reclamar el gran premio
+            </button>
+          )}
         </>
       )}
     </section>

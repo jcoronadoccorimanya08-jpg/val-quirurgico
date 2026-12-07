@@ -67,7 +67,7 @@ const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slic
 
 // ---------------------------------------------------------------- Avisos del celular (Rachas)
 
-export const AVISOS_DEFAULT: Avisos = { manana: '06:05', noche: '23:00', cama: '23:30' };
+export const AVISOS_DEFAULT: Avisos = { manana: '06:05', noche: '22:00', cama: '23:30' };
 
 export const avisosOf = (a: Avisos | undefined): Avisos => a ?? AVISOS_DEFAULT;
 

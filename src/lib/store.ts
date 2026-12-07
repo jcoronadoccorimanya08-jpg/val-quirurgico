@@ -15,6 +15,8 @@ import {
   DEFAULT_VACATION,
   DEFAULT_WEEKLY_GOAL,
   MAX_EXTRAS,
+  RESTART_DAYS,
+  RESTART_GOAL,
   SHORT_NAME,
   defaultSpecial,
   guideSteps,
@@ -38,7 +40,8 @@ import { canSetSick, habitActive, specialTypesOf, weekOf } from './engine';
 import type { FocusMark, FocusNap } from './focus';
 import { bedInTime } from './sleep';
 import { summarizeCycle } from './history';
-import { applyMigrations } from './migrations';
+import { applyMigrations, keepPastPlan } from './migrations';
+import { removeAudio } from './audio';
 import { chestFromRoll } from './rewards';
 import { itemStars, mergeAppStars, starTotals, type AppStarsIn } from './stars';
 import { sanitizeState } from './sanitize';
@@ -217,11 +220,13 @@ function saveIfMigrated() {
   void persist();
 }
 
-export async function createVault(pattern: string, state: AppState): Promise<void> {
+export async function createVault(pattern: string, fresh: AppState): Promise<void> {
   const raw = newDataKey();
   dkRaw = raw;
   dataKey = await importDataKey(raw);
   lockRec = { pattern: await patternLock(pattern, raw) };
+  // Un estado nuevo empieza ya con lo de cada versión (3.14: núcleo nuevo y hábitos de fin de semana).
+  const state = applyMigrations(fresh, todayISO());
   set({ phase: 'unlocked', state, hasBio: false });
   await persist();
   void requestPersistence();
@@ -320,8 +325,31 @@ export async function wipeAll(): Promise<void> {
   dataKey = null;
   lockRec = null;
   await deleteVault();
+  await removeAudio();
   real = null;
   set({ phase: 'setup', state: null, hasBio: false, test: null });
+}
+
+// ---------- Audio de la rutina (3.14) ----------
+
+/**
+ * Cifra bytes con la llave de tus datos (para el audio de la rutina, que se guarda aparte y solo en este teléfono).
+ * null si la app está bloqueada.
+ */
+export async function sealForDevice(bytes: Uint8Array<ArrayBuffer>): Promise<{ iv: Uint8Array<ArrayBuffer>; ct: ArrayBuffer } | null> {
+  if (!dataKey) return null;
+  const iv = randomBytes(12);
+  return { iv, ct: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, dataKey, bytes) };
+}
+
+/** Descifra lo de `sealForDevice`. null si está bloqueada o la llave no es la misma (por ejemplo, otro respaldo). */
+export async function openForDevice(box: { iv: Uint8Array<ArrayBuffer>; ct: ArrayBuffer }): Promise<ArrayBuffer | null> {
+  if (!dataKey) return null;
+  try {
+    return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, dataKey, box.ct);
+  } catch {
+    return null;
+  }
 }
 
 // ---------- Respaldo ----------
@@ -389,6 +417,16 @@ function update(fn: (s: AppState) => AppState) {
 
 function updateSettings(fn: (s: Settings) => Settings) {
   update((st) => ({ ...st, settings: fn(st.settings) }));
+}
+
+/** «Hoy» para las acciones: la fecha simulada en modo prueba. */
+function nowDay(): ISODate {
+  return snap.test?.date ?? todayISO();
+}
+
+/** Un cambio de hábitos o de pesos (3.14): antes guarda el plan de ahora para tus días pasados (ver keepPastPlan). */
+function updatePlan(fn: (s: Settings) => Settings) {
+  update((st) => ({ ...st, settings: fn(keepPastPlan(st.settings, st.days, nowDay())) }));
 }
 
 function newId(prefix: string): string {
@@ -507,11 +545,15 @@ export const actions = {
   toggle(date: ISODate, kind: HabitKind, id: string) {
     update((st) => {
       const prev = st.days[date] ?? { core: {}, extra: {} };
-      const group = kind === 'core' ? 'core' : 'extra';
-      const flags = { ...prev[group] };
-      if (flags[id]) delete flags[id];
-      else flags[id] = true;
-      return { ...st, days: { ...st.days, [date]: { ...prev, [group]: flags, updatedAt: new Date().toISOString() } } };
+      const core = { ...prev.core };
+      const extra = { ...prev.extra };
+      // 3.14: un hábito que pasó de secundario a núcleo puede tener su marca en el otro grupo: se quita de los dos.
+      if (core[id] || extra[id]) {
+        delete core[id];
+        delete extra[id];
+      } else if (kind === 'core') core[id] = true;
+      else extra[id] = true;
+      return { ...st, days: { ...st.days, [date]: { ...prev, core, extra, updatedAt: new Date().toISOString() } } };
     });
   },
 
@@ -633,7 +675,7 @@ export const actions = {
       const today = todayISO();
       const next: AppState = {
         ...archive(st),
-        settings: { ...st.settings, startDate, special: st.settings.special ? { ...st.settings.special, claimedAt: undefined } : null },
+        settings: { ...st.settings, startDate, special: st.settings.special ? { ...st.settings.special, claimedAt: undefined } : null, plans: undefined, restart: null, grand: st.settings.grand ? { name: st.settings.grand.name, weeks: st.settings.grand.weeks } : null },
         chests: {},
         redemptions: [],
       };
@@ -721,7 +763,29 @@ export const actions = {
   },
 
   setNumber(key: 'weeklyGoal' | 'dayGoal' | 'coreWeight' | 'fundPerWeek', value: number) {
-    updateSettings((s) => ({ ...s, [key]: value }));
+    // La meta y el peso del día valen desde hoy: tus días pasados no cambian (3.14).
+    if (key === 'dayGoal' || key === 'coreWeight') updatePlan((s) => ({ ...s, [key]: value }));
+    else updateSettings((s) => ({ ...s, [key]: value }));
+  },
+
+  /** Modo «volver» (3.14): semana de reinicio desde hoy, con meta baja. */
+  startRestart(today: ISODate) {
+    updateSettings((s) => ({ ...s, restart: { from: today, to: addDays(today, RESTART_DAYS - 1), dayGoal: RESTART_GOAL }, backSeen: today }));
+  },
+
+  /** «Bienvenido de vuelta» sin semana de reinicio: no se vuelve a mostrar por esta ausencia. */
+  dismissBack(today: ISODate) {
+    updateSettings((s) => ({ ...s, backSeen: today }));
+  },
+
+  /** Termina la semana de reinicio antes (desde mañana vuelve tu meta de siempre). */
+  endRestart(today: ISODate) {
+    updateSettings((s) => (s.restart && s.restart.to >= today ? { ...s, restart: s.restart.from > today ? null : { ...s.restart, to: today } } : s));
+  },
+
+  /** 3.14: el gran premio compartido se reclama en Val Q. */
+  claimGrand() {
+    updateSettings((s) => (s.grand && !s.grand.claimedAt ? { ...s, grand: { ...s.grand, claimedAt: new Date().toISOString() } } : s));
   },
 
   setExam(exam: ExamPeriod | null) {
@@ -780,7 +844,39 @@ export const actions = {
   addExtra(name: string) {
     const clean = name.trim().slice(0, 80);
     if (!clean) return;
-    updateSettings((s) => (s.extras.length >= MAX_EXTRAS ? s : { ...s, extras: [...s.extras, { id: newId('h'), name: clean }] }));
+    updatePlan((s) => (s.extras.length >= MAX_EXTRAS ? s : { ...s, extras: [...s.extras, { id: newId('h'), name: clean }] }));
+  },
+
+  /** 3.14: un hábito nuevo en el núcleo (por ejemplo, de fin de semana: `days` = [6] para el sábado). */
+  addCore(name: string, days?: number[]) {
+    const clean = name.trim().slice(0, 80);
+    if (!clean) return;
+    const h: Habit = { id: newId('h'), name: clean };
+    if (days?.length && days.length < 7) h.days = [...days].sort((a, b) => a - b);
+    updatePlan((s) => ({ ...s, core: [...s.core, h] }));
+  },
+
+  /** 3.14: en qué días de la semana cuenta un hábito (vacío o los 7 = todos los días). */
+  setHabitDays(id: string, days: number[]) {
+    const clean = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b);
+    const apply = (list: Habit[]) =>
+      list.map((h) => {
+        if (h.id !== id) return h;
+        const next: Habit = { ...h };
+        if (clean.length && clean.length < 7) next.days = clean;
+        else delete next.days;
+        return next;
+      });
+    updatePlan((s) => ({ ...s, core: apply(s.core), extras: apply(s.extras) }));
+  },
+
+  /** 3.14: guarda un hábito del núcleo para vacaciones (deja de contar desde hoy; su historial se conserva). */
+  coreToVacation(id: string) {
+    updatePlan((s) => {
+      const h = s.core.find((x) => x.id === id);
+      if (!h || s.core.length <= 1) return s;
+      return { ...s, core: s.core.filter((x) => x.id !== id), vacation: [...s.vacation, h] };
+    });
   },
 
   moveExtra(id: string, dir: -1 | 1) {
@@ -796,15 +892,24 @@ export const actions = {
 
   /** Guarda un secundario para vacaciones: deja de contar, pero su historial se conserva. */
   toVacation(id: string) {
-    updateSettings((s) => {
+    updatePlan((s) => {
       const h = s.extras.find((x) => x.id === id);
       if (!h) return s;
       return { ...s, extras: s.extras.filter((x) => x.id !== id), vacation: [...s.vacation, h] };
     });
   },
 
+  /** 3.14: un hábito guardado para vacaciones vuelve, pero al núcleo. */
+  vacationToCore(id: string) {
+    updatePlan((s) => {
+      const h = s.vacation.find((x) => x.id === id);
+      if (!h) return s;
+      return { ...s, vacation: s.vacation.filter((x) => x.id !== id), core: [...s.core, h] };
+    });
+  },
+
   fromVacation(id: string) {
-    updateSettings((s) => {
+    updatePlan((s) => {
       const h = s.vacation.find((x) => x.id === id);
       if (!h || s.extras.length >= MAX_EXTRAS) return s;
       return { ...s, vacation: s.vacation.filter((x) => x.id !== id), extras: [...s.extras, h] };

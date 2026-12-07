@@ -3,7 +3,7 @@ import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_W
 import { isValidISODate } from './dates';
 import { isAccent, isTextSize, isTheme } from './look';
 import { isHHMM } from './sleep';
-import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, Redemption, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, StarApps, StarsState, Theme, TripMode } from './types';
+import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, PastPlan, Redemption, RestartWeek, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, StarApps, StarsState, Theme, TripMode } from './types';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' ? v.trim().slice(0, max) : null);
@@ -22,7 +22,8 @@ function guide(v: unknown): HabitGuide | undefined {
     .filter((x): x is HabitGuide['steps'][number] => x !== null)
     .slice(0, 10);
   if (!steps.length) return undefined;
-  return { at: isHHMM(v.at) ? v.at : '06:00', steps };
+  // 3.14: sin hora («») para el cronómetro de la lectura.
+  return { at: isHHMM(v.at) ? v.at : v.at === '' ? '' : '06:00', steps };
 }
 
 function routines(v: unknown): Record<string, RoutineRun> | undefined {
@@ -71,6 +72,10 @@ function habits(v: unknown, withMin: boolean): Habit[] {
     seen.add(id);
     const h: Habit = { id, name };
     if (isValidISODate(item.since)) h.since = item.since;
+    if (Array.isArray(item.days)) {
+      const days = [...new Set(item.days.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 6))].sort((a, b) => a - b);
+      if (days.length && days.length < 7) h.days = days;
+    }
     const min = str(item.min, 140);
     if (withMin && min) h.min = min;
     if (Array.isArray(item.steps)) {
@@ -176,7 +181,28 @@ function grand(v: unknown): SharedGrand | null {
   if (!isObj(v)) return null;
   const name = str(v.name, 60);
   if (!name) return null;
-  return { name, weeks: Math.round(num(v.weeks, 1, 13, 9)) };
+  const g: SharedGrand = { name, weeks: Math.round(num(v.weeks, 1, 13, 9)) };
+  const at = str(v.claimedAt, 40);
+  if (at) g.claimedAt = at;
+  return g;
+}
+
+/** 3.14: planes anteriores (cómo se calculaban tus días antes de un cambio). */
+function plans(v: unknown): PastPlan[] {
+  if (!Array.isArray(v)) return [];
+  const out: PastPlan[] = [];
+  for (const p of v) {
+    if (!isObj(p) || !isValidISODate(p.until)) continue;
+    const core = habits(p.core, true);
+    if (!core.length) continue;
+    out.push({ until: p.until, core, extras: habits(p.extras, false), coreWeight: num(p.coreWeight, 0, 100, DEFAULT_CORE_WEIGHT), dayGoal: num(p.dayGoal, 1, 100, DEFAULT_DAY_GOAL) });
+  }
+  return out.sort((a, b) => a.until.localeCompare(b.until)).slice(-60);
+}
+
+function restart(v: unknown): RestartWeek | null {
+  if (!isObj(v) || !isValidISODate(v.from) || !isValidISODate(v.to) || v.from > v.to) return null;
+  return { from: v.from, to: v.to, dayGoal: Math.round(num(v.dayGoal, 10, 100, 40)) };
 }
 
 function settings(v: unknown): Settings | null {
@@ -209,6 +235,13 @@ function settings(v: unknown): Settings | null {
   if (lb) s.lastBackupAt = lb;
   if (isAccent(v.accent) && v.accent !== 'verde') s.accent = v.accent;
   if (isTextSize(v.textSize) && v.textSize !== 'normal') s.textSize = v.textSize;
+  const pl = plans(v.plans);
+  if (pl.length) s.plans = pl;
+  const rs = restart(v.restart);
+  // null = la terminaste (o un ciclo nuevo): se guarda así para que la sincronización no la traiga de vuelta.
+  if (rs) s.restart = rs;
+  else if (v.restart === null) s.restart = null;
+  if (isValidISODate(v.backSeen)) s.backSeen = v.backSeen;
   if (Array.isArray(v.applied)) {
     const applied = v.applied.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)).slice(0, 20);
     if (applied.length) s.applied = applied;
