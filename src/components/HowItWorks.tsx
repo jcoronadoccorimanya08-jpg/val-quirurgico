@@ -94,7 +94,7 @@ export function HowItWorks({ s, onClose }: { s: Settings; onClose: () => void })
               <b>Ganas la semana con {s.weeklyGoal} de 7 días ganados.</b> El tramo final es más corto y su meta baja.
             </li>
             <li>
-              <b>1 ⭐</b> por cada día ganado en Val Q (con comodín no), cada día limpio en {OTHER_NAME} y cada día con tu meta en Focus Flow. <b>+{WEEK_STARS} ⭐</b> por semana ganada y por escalón de {OTHER_NAME}. Entre las apps solo viajan números.
+              <b>1 ⭐</b> por cada día ganado en Val Q (con comodín no), cada día limpio en {OTHER_NAME} y cada día con tu meta en Focus Flow. <b>+{WEEK_STARS} ⭐</b> por semana ganada y cada vez que tu mejor racha en {OTHER_NAME} llega a 3, 7, 14… días. Entre las apps solo viajan números.
             </li>
             <li>
               Cada semana ganada te da un <b>cofre sorpresa</b> (+5 o +10 ⭐, un comodín o una noche de peli) y cada 2 semanas ganadas, un <b>comodín</b> para salvar un día malo.

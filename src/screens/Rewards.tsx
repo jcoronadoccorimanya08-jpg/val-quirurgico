@@ -318,7 +318,7 @@ function WeekStars({ state, today }: { state: AppState; today: ISODate }) {
         )}
       </div>
       <p className="fine">
-        1 ⭐ por día ganado en Val Q, día limpio en Bitácora y día con tu meta en Focus Flow. +{WEEK_STARS} por semana ganada y por escalón de Bitácora. Abre cada app en este celular para que lleguen sus ⭐.
+        1 ⭐ por día ganado en Val Q, día limpio en Bitácora y día con tu meta en Focus Flow. +{WEEK_STARS} por semana ganada y cada vez que tu mejor racha en Bitácora llega a 3, 7, 14… días. Abre cada app en este celular para que lleguen sus ⭐.
       </p>
     </section>
   );

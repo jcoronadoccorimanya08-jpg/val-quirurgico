@@ -2,8 +2,8 @@
  * ⭐ (3.13): un solo sistema de premios para tus apps (desde la 3.14: Val Q, Bitácora y Focus Flow). Funciones puras, con pruebas en tests/stars.test.ts.
  *
  * - Ganas 1 ⭐ por cada día ganado en Val Q (con comodín no), por cada día limpio en Bitácora, por cada día con tu
- *   meta en Focus Flow (y, hasta la 3.13, por cada día escrito en Mi Diario). Además, +3 ⭐ por cada semana ganada en Val Q y por cada
- *   escalón de Bitácora (eso lo calcula Bitácora).
+ *   meta en Focus Flow (y, hasta la 3.13, por cada día escrito en Mi Diario). Además, +3 ⭐ por cada semana ganada en Val Q y cada
+ *   vez que la mejor racha de Bitácora llega a una meta de 3, 7, 14… días (eso lo calcula Bitácora).
  * - Las otras apps publican en este teléfono SOLO números por fecha. Val Q los guarda cifrados (`stars.apps`) para
  *   que no se pierdan cuando esas apps ya no los muestran. Una ⭐ ganada no se pierde.
  * - Escalas: tu mejor racha de días ganados del ciclo abre premios más grandes: 🥉 3 días, 🥈 1 semana, 🥇 2 semanas,

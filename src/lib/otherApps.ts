@@ -1,7 +1,7 @@
 /**
  * Lo que las otras apps publican en este teléfono para Val Q (3.13). SOLO números o fechas, nunca lo que escribes:
  *
- * - Bitácora (`bitacora.estrellas`): ⭐ por día (1 por día limpio y +3 el día que llegas a un escalón).
+ * - Bitácora (`bitacora.estrellas`): ⭐ por día (1 por día limpio y +3 el día que tu mejor racha llega a 3, 7, 14… días).
  * - Focus Flow (`focusflow.dias`, ver focus.ts): 1 ⭐ por cada día con tu meta.
  *
  * Desde la 3.14 ya no se lee Mi Diario (`midiario.dias`): dejaste de usarlo y «Diario del día» lo marcas tú. Las ⭐ que
