@@ -82,9 +82,10 @@ describe('lectura 30 min entra al núcleo', () => {
     // Un ciclo nuevo ya la trae: solo se anota como aplicada.
     const fresh = initialState(START, null);
     const done = applyMigrations(fresh, '2026-11-10');
-    // 9 de todos los días + 6 del fin de semana (3.14).
-    expect(done.settings.core).toHaveLength(15);
-    expect(done.settings.applied).toEqual([READING_CORE.id, 'claro-3-11', 'rutina-noche', 'estrellas-3-13', 'nucleo-3-14']);
+    // 3.15: 13 que valen igual + 5 del fin de semana.
+    expect(done.settings.core).toHaveLength(18);
+    expect(done.settings.extras).toHaveLength(0);
+    expect(done.settings.applied).toEqual([READING_CORE.id, 'claro-3-11', 'rutina-noche', 'estrellas-3-13', 'nucleo-3-14', 'plan-3-15']);
     expect([...done.settings.core, ...done.settings.extras].filter((h) => h.id === NIGHT_HABIT.id)).toHaveLength(1);
   });
 

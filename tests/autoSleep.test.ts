@@ -28,7 +28,8 @@ describe('sueño automático (Rachas)', () => {
     expect(proposals(s, '2026-11-29', { bed: '23:30', wake: '06:00', src: 'mano' }).night).toBeNull();
     expect(proposals(s, '2026-11-29', { bed: '00:40', wake: '06:02', src: 'auto' }).night).toBeNull();
     expect(proposals(s, '2026-11-29', undefined, [nightKey(s.noches[0]!)]).night).toBeNull();
-    expect(proposals(s, '2026-11-28', undefined).naps).toHaveLength(1);
+    // 3.15: las siestas van solo a mano («Voy a descansar»): Rachas ya no las propone.
+    expect(proposals(s, '2026-11-28', undefined).naps).toHaveLength(0);
     expect(proposals(s, '2026-11-28', { naps: [{ at: '14:00', min: 20 }] }).naps).toHaveLength(0);
     expect(proposals(s, '2026-11-28', undefined, [napKey(s.siestas[0]!)]).naps).toHaveLength(0);
     expect(proposals({ ...s, acceso: false }, '2026-11-29', undefined)).toEqual({ night: null, naps: [] });

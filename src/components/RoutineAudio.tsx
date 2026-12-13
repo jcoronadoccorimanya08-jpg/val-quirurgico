@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { audioMetaNow, audioUrl, defaultStep, onAudioMeta, readAudioMeta, removeAudio, saveAudio, setAudioStep, type AudioMeta } from '../lib/audio';
 import { haptic, toast } from '../lib/feedback';
+import { holdLockForPicker } from '../lib/picker';
 import { openForDevice, sealForDevice } from '../lib/store';
 import type { Habit } from '../lib/types';
 
@@ -119,7 +120,7 @@ export function AudioSettings({ habit }: { habit: Habit }) {
       <input
         ref={input}
         type="file"
-        accept="audio/*"
+        accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.amr,.3gp,.flac"
         hidden
         aria-label="Elegir audio"
         onChange={(e) => {
@@ -129,7 +130,16 @@ export function AudioSettings({ habit }: { habit: Habit }) {
         }}
       />
       <div className="btn-row">
-        <button type="button" className="btn sm" disabled={busy} onClick={() => input.current?.click()}>
+        <button
+          type="button"
+          className="btn sm"
+          disabled={busy}
+          onClick={() => {
+            // 3.15: que la app no se bloquee mientras eliges el audio (si no, al volver se perdía).
+            holdLockForPicker();
+            input.current?.click();
+          }}
+        >
           {busy ? 'Guardando…' : meta && step !== null ? 'Cambiar audio' : 'Elegir audio'}
         </button>
         {meta && step !== null && (

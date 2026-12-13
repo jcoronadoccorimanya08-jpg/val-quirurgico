@@ -12,7 +12,7 @@ import { laPazHour } from "../lib/routine";
 import { SectionTitle } from "../components/ui";
 import { WeekCard } from "../components/WeekCard";
 import { SpecialDayPicker } from "../components/SpecialDay";
-import { APP_NAME, LEMA, RESTART_DAYS, RESTART_GOAL, SICK_ITEMS, SICK_MAX_DAYS } from "../lib/config";
+import { APP_NAME, FREEZE_DAYS, LEMA, PLACES, RESTART_DAYS, RESTART_GOAL, SICK_MAX_DAYS } from "../lib/config";
 import {
   addDays,
   diffDays,
@@ -25,33 +25,40 @@ import {
   backDays,
   bestStreak,
   buildSegments,
+  canSetFree,
   canSetSick,
   countedHabits,
   currentStreak,
   cyclePhase,
   cycleStats,
   dayPct,
+  doneOn,
   goalOn,
   habitActive,
+  habitFor,
   habitLabel,
-  habitOnDay,
-  isDone,
+  habitShown,
   isEditable,
   isExamDay,
+  isFreeDay,
   isRestartDay,
   isSickDay,
   isTripDay,
   isWon,
   lastPlayableDay,
   neededToWin,
+  otherDayDone,
+  placeOn,
   planOn,
   segmentFor,
   segmentProgress,
   sickCount,
+  sickItemsOn,
   specialOn,
+  streakInfo,
   weights,
-  wonStreak,
 } from "../lib/engine";
+import { weekday } from "../lib/dates";
 import { haptic, toast } from "../lib/feedback";
 import { badgeBlocks, earnedTiers } from "../lib/badges";
 import { wildcards } from "../lib/rewards";
@@ -91,7 +98,12 @@ export function TodayScreen({
   const stats = cycleStats(s, state.days, today);
   const editable = isEditable(s, selected, today);
   const playable = lastPlayableDay(s, today);
-  const streak = wonStreak(s, state.days, today);
+  // 3.15: racha congelada (❄️): si no ganas un día no se pierde; con 3 seguidos sin volver, recién se reinicia.
+  const streakNow = streakInfo(s, state.days, today);
+  const streak = streakNow.n;
+  const place = placeOn(s, selected);
+  const free = isFreeDay(state.days, selected);
+  const canFree = canSetFree(s, state.days, selected);
   // Día especial (3.13): gana sobre el viaje y los exámenes.
   const special = specialOn(s, selected);
   const trip = !special && isTripDay(s, selected);
@@ -101,12 +113,13 @@ export function TodayScreen({
   // 3.14: los hábitos que tenía ese día (un día de antes de un cambio se ve como era) y solo los que le tocan
   // (un hábito de sábado no aparece el lunes).
   const plan = planOn(s, selected);
-  const coreShown = plan.core.filter((h) => habitOnDay(h, selected));
+  // 3.15: y los que van donde estás (el gym no va en el viaje; las compras, solo en Casa Bolivia).
+  const coreShown = plan.core.filter((h) => habitShown(s, h, selected));
   // En el viaje también aparecen los hábitos «para vacaciones» que elegiste.
   const extrasShown = (trip
     ? [...plan.extras, ...s.vacation.filter((h) => s.trip!.habits.includes(h.id))]
     : plan.extras
-  ).filter((h) => habitOnDay(h, selected));
+  ).filter((h) => habitShown(s, h, selected));
   const restart = isRestartDay(s, selected) && !special ? s.restart! : null;
   const away = selected === today ? backDays(s, state.days, today) : 0;
   // Un hábito agregado con el ciclo en marcha no cuenta antes de su fecha («since»).
@@ -129,19 +142,32 @@ export function TodayScreen({
   // Modo enfermo: ese día solo cuentan los mínimos (máximo 3 días seguidos).
   const sick = isSickDay(state.days, selected);
   const sickDone = state.days[selected]?.sickDone ?? {};
-  const sickLeft = SICK_ITEMS.length - sickCount(state.days, selected);
+  const sickItems = sickItemsOn(state.days, selected);
+  const sickLeft = sickItems.length - sickCount(state.days, selected);
   const canSick = canSetSick(state.days, selected);
   const [help, setHelp] = useState(false);
   // Rutina guiada abierta (id del hábito).
   const [runner, setRunner] = useState<string | null>(null);
-  const runnerHabit = runner
+  const runnerRaw = runner
     ? [...s.core, ...s.extras].find((h) => h.id === runner && h.guide)
     : undefined;
+  const runnerHabit = runnerRaw ? habitFor(runnerRaw, placeOn(s, selected)) : undefined;
   const routines = state.days[selected]?.routines ?? {};
   const hour = laPazHour();
-  const morningHabit = [...s.core, ...s.extras].find((h) => h.id === "rutina" && h.guide);
+  // 3.15: en el viaje la ducha pasa a cara, dientes y barba.
+  const rawMorning = [...s.core, ...s.extras].find((h) => h.id === "rutina" && h.guide);
+  const morningHabit = rawMorning ? habitFor(rawMorning, place) : undefined;
   // Desde la 3.14 la rutina de la noche es del núcleo.
   const nightHabit = [...s.core, ...s.extras].find((h) => h.id === "noche" && h.guide);
+  // 3.15: la revisión de la semana, el domingo en la noche (con el aviso del cierre de la noche).
+  const reviewHabit = s.core.find((h) => h.id === "revision" && h.guide);
+  const review =
+    selected === today &&
+    weekday(today) === 0 &&
+    (hour >= 18 || hour < 4) &&
+    Boolean(reviewHabit) &&
+    !routines.revision?.end &&
+    habitActive(reviewHabit!, selected);
   // En la mañana de hoy: primero cómo dormiste y tu rutina, arriba de todo.
   const morning =
     selected === today && hour >= 4 && hour < 12 && Boolean(morningHabit);
@@ -200,17 +226,20 @@ export function TodayScreen({
       : selected === addDays(today, -1)
         ? "Ayer"
         : `Hace ${diffDays(selected, today)} días`;
-  const coreDone = coreShown.filter((h) =>
-    isDone(state.days, selected, "core", h.id),
-  ).length;
-  const extrasDone = extrasShown.filter((h) =>
-    isDone(state.days, selected, "extra", h.id),
-  ).length;
+  const coreDone = coreShown.filter((h) => doneOn(state.days, selected, h)).length;
+  const extrasDone = extrasShown.filter((h) => doneOn(state.days, selected, h)).length;
   const countedDone =
-    counted.core.filter((h) => isDone(state.days, selected, "core", h.id))
-      .length +
-    counted.extras.filter((h) => isDone(state.days, selected, "extra", h.id))
-      .length;
+    counted.core.filter((h) => doneOn(state.days, selected, h)).length +
+    counted.extras.filter((h) => doneOn(state.days, selected, h)).length;
+  // 3.15: un hábito «sábado o domingo» que ya hiciste el otro día no se vuelve a marcar.
+  const onTap = (kind: HabitKind, h: Habit) => {
+    const other = otherDayDone(state.days, selected, h);
+    if (other && !state.days[selected]?.[kind === "core" ? "core" : "extra"]?.[h.id]) {
+      toast(`Ya lo hiciste el ${formatLong(other)}: este fin de semana ya cuenta.`);
+      return;
+    }
+    onToggle(kind, h.id);
+  };
 
   return (
     <>
@@ -229,10 +258,10 @@ export function TodayScreen({
         <div className="head-actions">
           {phase !== "before" && (
             <div
-              className={`streak-pill ${streak >= 7 ? "hot" : ""}`}
-              title="Días ganados seguidos"
+              className={`streak-pill ${streak >= 7 ? "hot" : ""} ${streakNow.frozen ? "frozen" : ""}`}
+              title={streakNow.frozen ? "Racha congelada: gana hoy y se descongela" : "Días ganados seguidos"}
             >
-              <Icon name="flame" size={20} />
+              {streakNow.frozen ? <span aria-label="congelada">❄️</span> : <Icon name="flame" size={20} />}
               <b>{streak}</b>
               <span>{streak === 1 ? "día" : "días"}</span>
             </div>
@@ -349,6 +378,64 @@ export function TodayScreen({
             </section>
           )}
 
+          {selected === today && editable && (
+            <section className="card place-card" aria-label="Dónde estás">
+              <span className="card-title">📍 ¿Dónde estás?</span>
+              <div className="place-chips" role="group" aria-label="Lugar">
+                {PLACES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="chip-btn"
+                    aria-pressed={place === p.id}
+                    onClick={() => {
+                      if (place === p.id) return;
+                      actions.setPlace(p.id, today);
+                      haptic(10);
+                      toast(`${p.emoji} ${p.name}. BilleFlash pasa a ${p.id === "bolivia" ? "bolivianos" : "soles"}.`, "success");
+                    }}
+                  >
+                    {p.emoji} {p.name}
+                  </button>
+                ))}
+              </div>
+              <p className="fine" style={{ textAlign: "left" }}>
+                {PLACES.find((p) => p.id === place)!.detail} Agradecimiento y afirmaciones, siempre.
+              </p>
+            </section>
+          )}
+
+          {streakNow.frozen && selected === today && !won && !free && (
+            <section className="card frozen-card" aria-label="Racha congelada">
+              <span className="card-title">❄️ ¿Retomas tu racha?</span>
+              <p className="fine" style={{ textAlign: "left" }}>
+                Tu racha de {streak} {streak === 1 ? "día" : "días"} está congelada, no perdida. Gana hoy y se
+                descongela. Si pasan {FREEZE_DAYS} días seguidos sin volver, recién se reinicia
+                {FREEZE_DAYS - streakNow.missed - 1 > 0
+                  ? ` (te queda${FREEZE_DAYS - streakNow.missed - 1 === 1 ? "" : "n"} ${FREEZE_DAYS - streakNow.missed - 1} día${FREEZE_DAYS - streakNow.missed - 1 === 1 ? "" : "s"} de margen después de hoy)`
+                  : ": hoy es el último día para retomarla"}
+                .
+              </p>
+            </section>
+          )}
+
+          {free && (
+            <section className="card free-card" aria-label="Día libre">
+              <span className="card-title">🌴 Día libre</span>
+              <p className="fine" style={{ textAlign: "left" }}>
+                Hoy no cuenta nada y tu racha no se pierde. Solo disfruta: descansar también es parte del plan.
+              </p>
+            </section>
+          )}
+
+          {review && (
+            <section className="card hello-card" aria-label="Revisión de la semana">
+              <span className="card-title">🗓️ Revisión de la semana · 5 min</span>
+              <p className="fine">Qué funcionó, qué quitas y lo más importante de la semana que viene.</p>
+              <RoutineLine habit={reviewHabit!} run={routines.revision} date={selected} today={today} onOpen={() => setRunner("revision")} />
+            </section>
+          )}
+
           {morning && (
             <>
               <SleepCard
@@ -357,6 +444,7 @@ export function TodayScreen({
                 log={state.days[selected]?.sleep}
                 editable={editable}
                 seen={s.sleepSeen}
+                napStart={state.days[selected]?.napStart}
               />
               {!routines.rutina?.end && (
                 <section className="card hello-card" aria-label="Tu rutina">
@@ -391,6 +479,7 @@ export function TodayScreen({
             </section>
           )}
 
+          {!free && (
           <section
             className={`card score ${won ? "won" : ""}`}
             aria-label="Porcentaje del día"
@@ -497,8 +586,9 @@ export function TodayScreen({
               </button>
             )}
           </section>
+          )}
 
-          {editable && (
+          {editable && !free && (
             <button
               type="button"
               className={`btn block sm ${sick ? "" : "ghost"}`}
@@ -519,16 +609,38 @@ export function TodayScreen({
             </button>
           )}
 
-          {editable && !sick && <SpecialDayPicker s={s} date={selected} />}
+          {editable && !sick && (
+            <button
+              type="button"
+              className={`btn block sm ${free ? "" : "ghost"}`}
+              style={{ marginBottom: 12 }}
+              aria-pressed={free}
+              disabled={!free && !canFree}
+              onClick={() => {
+                actions.setFree(selected, !free);
+                haptic(10);
+                if (!free) toast("🌴 Día libre: hoy no cuenta nada y tu racha no se pierde.", "success");
+              }}
+            >
+              🌴{" "}
+              {free
+                ? "Quitar el día libre"
+                : canFree
+                  ? "Hoy es mi día libre (1 por semana)"
+                  : "Ya usaste tu día libre de esta semana"}
+            </button>
+          )}
+
+          {editable && !sick && !free && <SpecialDayPicker s={s} date={selected} />}
 
           {sick && (
             <>
               <SectionTitle
-                aside={`${SICK_ITEMS.length - sickLeft}/${SICK_ITEMS.length} · todos para ganar`}
+                aside={`${sickItems.length - sickLeft}/${sickItems.length} · todos para ganar`}
               >
                 Modo enfermo
               </SectionTitle>
-              {SICK_ITEMS.map((it) => {
+              {sickItems.map((it) => {
                 const on = Boolean(sickDone[it.id]);
                 return (
                   <button
@@ -580,8 +692,8 @@ export function TodayScreen({
             onPickDay={onSelect}
           />
 
-          {/* Enfermo: tus hábitos de siempre no se muestran (no cuentan ese día). */}
-          {!sick && (
+          {/* Enfermo o día libre: tus hábitos de siempre no se muestran (no cuentan ese día). */}
+          {!sick && !free && (
             <>
               <SectionTitle
                 aside={
@@ -595,7 +707,8 @@ export function TodayScreen({
                 Núcleo
               </SectionTitle>
               {coreShown.map((h) => {
-                const on = isDone(state.days, selected, "core", h.id);
+                const on = doneOn(state.days, selected, h);
+                const other = otherDayDone(state.days, selected, h);
                 return (
                   <div key={h.id} className="habit-wrap">
                   <button
@@ -603,7 +716,7 @@ export function TodayScreen({
                     className={`habit ${countsHabit(h.id) ? "" : "off"}`}
                     aria-pressed={on}
                     disabled={!editable}
-                    onClick={() => onToggle("core", h.id)}
+                    onClick={() => onTap("core", h)}
                   >
                     <span className="check">
                       <Icon name="check" size={24} />
@@ -620,6 +733,11 @@ export function TodayScreen({
                         </span>
                       )}
                       {h.min && <span className="min">{h.min}</span>}
+                      {h.either && (
+                        <span className="min">
+                          {other ? `✓ Hecho el ${formatLong(other)}` : "Vale el sábado o el domingo"}
+                        </span>
+                      )}
                       {!countsHabit(h.id) && (
                         <span className="min">
                           {notYet(h) && h.since
@@ -669,7 +787,7 @@ export function TodayScreen({
                   </SectionTitle>
                   <div className="list">
                     {extrasShown.map((h) => {
-                      const on = isDone(state.days, selected, "extra", h.id);
+                      const on = doneOn(state.days, selected, h);
                       const run = currentStreak(
                         state.days,
                         "extra",
@@ -685,7 +803,7 @@ export function TodayScreen({
                           className={`row ${countsHabit(h.id) ? "" : "off"}`}
                           aria-pressed={on}
                           disabled={!editable}
-                          onClick={() => onToggle("extra", h.id)}
+                          onClick={() => onTap("extra", h)}
                         >
                           <span className="box">
                             <Icon name="check" size={16} />

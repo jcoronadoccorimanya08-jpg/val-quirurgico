@@ -41,13 +41,13 @@ describe('modo enfermo', () => {
 
   it('se guarda en el respaldo y el widget muestra los mínimos', () => {
     const st = initialState(START, null);
-    st.days['2026-11-16'] = { core: {}, extra: {}, sick: true, sickDone: { mente: true, otro: true } as Record<string, boolean> };
+    st.days['2026-11-16'] = { core: {}, extra: {}, sick: true, sickDone: { agua: true, otro: true } as Record<string, boolean> };
     const back = sanitizeState(JSON.parse(JSON.stringify(st)))!;
-    expect(back.days['2026-11-16']).toMatchObject({ sick: true, sickDone: { mente: true } });
+    expect(back.days['2026-11-16']).toMatchObject({ sick: true, sickDone: { agua: true } });
     expect(back.days['2026-11-16']!.sickDone).not.toHaveProperty('otro');
     const p = buildWidgetPayload(back, '2026-11-16');
     expect(p.core.map((c) => c.n)).toEqual(SICK_ITEMS.map((x) => x.short));
-    expect(p.core.find((c) => c.n === 'Mente')!.done).toBe(true);
+    expect(p.core.find((c) => c.n === 'Agua')!.done).toBe(true);
     expect(p.left).toBe(3);
     expect(p.phrase).toBe('Modo enfermo: cuídate');
   });

@@ -5,7 +5,6 @@
  */
 import { useSyncExternalStore } from 'react';
 import { badgeBlocks, earnedTiers } from './badges';
-import { SICK_ITEMS } from './config';
 import { addDays, diffDays, maxDate, minDate, rangeDates, type ISODate } from './dates';
 import {
   buildSegments,
@@ -15,9 +14,12 @@ import {
   dayNumber,
   dayPct,
   goalOn,
-  habitOnDay,
-  isDone,
+  doneOn,
+  habitShown,
+  isFreeDay,
   isSickDay,
+  sickItemsOn,
+  streakInfo,
   isWon,
   lastPlayableDay,
   neededToWin,
@@ -90,6 +92,16 @@ const SHORT_BY_ID: Record<string, string> = {
   meditar: 'Meditar',
   diario: 'Diario',
   noche: 'Noche',
+  // 3.15
+  gracias: 'Gracias',
+  atrium: 'Atrium',
+  ajedrez: 'Ajedrez',
+  sudoku: 'Sudoku',
+  ropa: 'Ropa',
+  cuarto: 'Cuarto',
+  programa: 'Código',
+  compras: 'Compras',
+  revision: 'Revisión',
 };
 
 export function shortFor(h: { id: string; name: string }): string {
@@ -141,22 +153,29 @@ export function buildWidgetFrame(state: AppState, today: ISODate): WidgetFrame {
     todayWon,
     goal: goalOn(s, today),
     need: needed ? needed.core + needed.extra : null,
-    left: active ? counted.core.filter((h) => !isDone(state.days, today, 'core', h.id)).length + counted.extras.filter((h) => !isDone(state.days, today, 'extra', h.id)).length : 0,
+    left: active ? counted.core.filter((h) => !doneOn(state.days, today, h)).length + counted.extras.filter((h) => !doneOn(state.days, today, h)).length : 0,
     days,
     week: seg && prog ? { n: seg.index, start: seg.start, len: seg.length, won: prog.completed, goal: seg.goal } : null,
     // El núcleo de ese día (3.14: los de fin de semana solo el sábado o el domingo).
     core: planOn(s, today)
-      .core.filter((h) => habitOnDay(h, today))
-      .map((h) => ({ n: shortFor(h), done: active && isDone(state.days, today, 'core', h.id), counts: coreIds.has(h.id) })),
+      .core.filter((h) => habitShown(s, h, today))
+      .map((h) => ({ n: shortFor(h), done: active && doneOn(state.days, today, h), counts: coreIds.has(h.id) })),
     phrase: streakPhrase({ started: phase !== 'before', streak, todayWon, yesterdayWon: yesterday >= s.startDate && isWon(s, state.days, yesterday), dayNumber: day }),
     badges: earnedTiers(badgeBlocks(s, state.days, today)).length,
   };
   // Enfermo: el widget muestra los mínimos del día en vez del núcleo.
   if (active && isSickDay(state.days, today)) {
     const done = state.days[today]?.sickDone ?? {};
-    frame.core = SICK_ITEMS.map((x) => ({ n: x.short, done: Boolean(done[x.id]), counts: true }));
-    frame.left = SICK_ITEMS.filter((x) => !done[x.id]).length;
+    const items = sickItemsOn(state.days, today);
+    frame.core = items.map((x) => ({ n: x.short, done: Boolean(done[x.id]), counts: true }));
+    frame.left = items.filter((x) => !done[x.id]).length;
     frame.phrase = todayWon ? '¡Día ganado! Ahora descansa' : 'Modo enfermo: cuídate';
+  } else if (active && isFreeDay(state.days, today)) {
+    // 3.15: día libre, nada que marcar.
+    frame.left = 0;
+    frame.phrase = 'Día libre: disfruta';
+  } else if (active && !todayWon && streakInfo(s, state.days, today).frozen) {
+    frame.phrase = '❄️ Racha congelada: hoy la retomas';
   }
   const sp = s.special;
   if (sp && !sp.claimedAt && sp.date && today <= sp.date) frame.prize = { name: sp.name, daysLeft: diffDays(today, sp.date) };

@@ -64,9 +64,9 @@ describe('widget v3: cambia de día solo y avisa si estás en modo prueba', () =
     expect(p.todayWon).toBe(true);
     expect(p.streak).toBe(3);
     expect(p.ahead.map((f) => f.today)).toEqual(['2026-11-12', '2026-11-13']);
-    // Mañana todavía no está ganado: la racha cuenta desde hoy. Pasado mañana, sin marcar mañana, vuelve a cero.
+    // Mañana todavía no está ganado: la racha cuenta desde hoy. Pasado mañana, sin marcar mañana, la racha se congela (3.15).
     expect(p.ahead[0]).toMatchObject({ dayNumber: 4, streak: 3, todayPct: 0, todayWon: false });
-    expect(p.ahead[1]).toMatchObject({ dayNumber: 5, streak: 0 });
+    expect(p.ahead[1]).toMatchObject({ dayNumber: 5, streak: 3, phrase: '❄️ Racha congelada: hoy la retomas' });
     expect(p.ahead[0]!.core.every((c) => !c.done)).toBe(true);
     expect(JSON.stringify(p.ahead)).not.toContain('ahead');
   });

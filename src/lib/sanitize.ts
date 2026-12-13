@@ -1,11 +1,12 @@
 /** Validación del estado (al descifrar y al restaurar respaldos). */
-import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_WEEK, MAX_SPECIAL_TYPES, SICK_ITEMS } from './config';
+import { CYCLE_LENGTH, DEFAULT_CORE_WEIGHT, DEFAULT_DAY_GOAL, DEFAULT_FUND_PER_WEEK, MAX_SPECIAL_TYPES, SICK_ITEMS, SICK_ITEMS_314 } from './config';
 import { isValidISODate } from './dates';
 import { isAccent, isTextSize, isTheme } from './look';
 import { isHHMM } from './sleep';
-import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, PastPlan, Redemption, RestartWeek, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, StarApps, StarsState, Theme, TripMode } from './types';
+import type { AppState, CatalogItem, Chest, ChestOutcome, CycleSummary, DayLog, Habit, HabitGuide, Mood, Nap, PastPlan, Place, PlaceMark, Redemption, RestartWeek, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, StarApps, StarsState, Theme, TripMode } from './types';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isPlace = (v: unknown): v is Place => v === 'bolivia' || v === 'peru' || v === 'viaje';
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' ? v.trim().slice(0, max) : null);
 const num = (v: unknown, min: number, max: number, def: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : def;
@@ -76,6 +77,11 @@ function habits(v: unknown, withMin: boolean): Habit[] {
       const days = [...new Set(item.days.filter((x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 6))].sort((a, b) => a - b);
       if (days.length && days.length < 7) h.days = days;
     }
+    if (Array.isArray(item.places)) {
+      const pl = [...new Set(item.places.filter(isPlace))];
+      if (pl.length && pl.length < 3) h.places = pl;
+    }
+    if (item.either === true && h.days && h.days.length > 1) h.either = true;
     const min = str(item.min, 140);
     if (withMin && min) h.min = min;
     if (Array.isArray(item.steps)) {
@@ -195,7 +201,9 @@ function plans(v: unknown): PastPlan[] {
     if (!isObj(p) || !isValidISODate(p.until)) continue;
     const core = habits(p.core, true);
     if (!core.length) continue;
-    out.push({ until: p.until, core, extras: habits(p.extras, false), coreWeight: num(p.coreWeight, 0, 100, DEFAULT_CORE_WEIGHT), dayGoal: num(p.dayGoal, 1, 100, DEFAULT_DAY_GOAL) });
+    const plan: PastPlan = { until: p.until, core, extras: habits(p.extras, false), coreWeight: num(p.coreWeight, 0, 100, DEFAULT_CORE_WEIGHT), dayGoal: num(p.dayGoal, 1, 100, DEFAULT_DAY_GOAL) };
+    if (p.equal === true) plan.equal = true;
+    out.push(plan);
   }
   return out.sort((a, b) => a.until.localeCompare(b.until)).slice(-60);
 }
@@ -242,6 +250,18 @@ function settings(v: unknown): Settings | null {
   if (rs) s.restart = rs;
   else if (v.restart === null) s.restart = null;
   if (isValidISODate(v.backSeen)) s.backSeen = v.backSeen;
+  // 3.15
+  if (v.equal === true) s.equal = true;
+  if (isValidISODate(v.goalBump)) s.goalBump = v.goalBump;
+  if (Array.isArray(v.places)) {
+    const pl = v.places
+      .filter(isObj)
+      .filter((x) => isValidISODate(x.from) && isPlace(x.place))
+      .map((x): PlaceMark => ({ from: x.from as string, place: x.place as Place }))
+      .sort((a, b) => a.from.localeCompare(b.from))
+      .slice(-60);
+    if (pl.length) s.places = pl;
+  }
   if (Array.isArray(v.applied)) {
     const applied = v.applied.map((x) => str(x, 40)).filter((x): x is string => Boolean(x)).slice(0, 20);
     if (applied.length) s.applied = applied;
@@ -313,9 +333,12 @@ export function sanitizeState(raw: unknown): AppState | null {
       if (log.sick === true) {
         day.sick = true;
         const done = flags(log.sickDone);
-        const ids = new Set<string>(SICK_ITEMS.map((x) => x.id));
+        const ids = new Set<string>([...SICK_ITEMS, ...SICK_ITEMS_314].map((x) => x.id));
         day.sickDone = Object.fromEntries(Object.keys(done).filter((k) => ids.has(k)).map((k) => [k, true]));
       }
+      // false = lo quitaste (se guarda así para que la sincronización no lo traiga de vuelta).
+      if (typeof log.free === 'boolean') day.free = log.free;
+      if (typeof log.napStart === 'number' && Number.isFinite(log.napStart) && log.napStart > 0) day.napStart = log.napStart;
       if (typeof log.mood === 'number' && Number.isInteger(log.mood) && log.mood >= 1 && log.mood <= 5) day.mood = log.mood as Mood;
       const r = routines(log.routines);
       if (r) day.routines = r;

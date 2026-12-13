@@ -8,6 +8,7 @@
  * del store.
  */
 import { createStore, del, get, set } from 'idb-keyval';
+import { audioTypeOf, looksLikeAudio } from './picker';
 
 const db = typeof indexedDB !== 'undefined' ? createStore('val-quirurgico-audio', 'audio') : null;
 const KEY = 'rutina';
@@ -90,9 +91,11 @@ export function defaultStep(steps: { name: string }[]): number {
 export async function saveAudio(file: Blob & { name?: string }, where: { habit: string; step: number }, seal: Seal): Promise<AudioMeta | string> {
   if (!db) return 'Este navegador no deja guardar el audio.';
   if (file.size > AUDIO_MAX_BYTES) return 'El audio pesa más de 40 MB. Usa uno más corto o más liviano.';
-  if (file.type && !file.type.startsWith('audio/') && !file.type.startsWith('video/')) return 'Ese archivo no es un audio.';
+  // 3.15: Android a veces manda el audio sin tipo o como «application/octet-stream» (notas de voz, .opus, .m4a):
+  // se acepta por la extensión.
+  if (!looksLikeAudio(file)) return 'Ese archivo no es un audio. Prueba con un mp3 o m4a.';
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const meta: AudioMeta = { ...where, name: (file.name ?? 'Audio').slice(0, 120), type: file.type || 'audio/mpeg', size: file.size, at: new Date().toISOString() };
+  const meta: AudioMeta = { ...where, name: (file.name ?? 'Audio').slice(0, 120), type: audioTypeOf(file), size: file.size, at: new Date().toISOString() };
   const [m, f] = await Promise.all([sealMeta(meta, seal), seal(bytes)]);
   if (!m || !f) return 'Desbloquea la app para guardar el audio.';
   try {

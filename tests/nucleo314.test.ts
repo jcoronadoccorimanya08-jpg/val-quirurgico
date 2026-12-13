@@ -57,7 +57,7 @@ describe('3.14: el núcleo nuevo', () => {
     expect(JSON.stringify(night)).not.toContain('Celular');
     expect(s.avisos).toEqual({ manana: '06:05', noche: '22:00', cama: '23:30' });
     // Una sola vez.
-    expect(applyMigrations(next, '2026-11-13')).toBe(next);
+    expect(nucleo314(next, '2026-11-13')).toBe(next);
   });
 
   it('lo que cambiaste a mano no se toca: tu rutina de la noche, tu aviso y un hábito de fin de semana que ya tenías', () => {
@@ -106,8 +106,15 @@ describe('3.14: el núcleo nuevo', () => {
   });
 });
 
+/** Un estado nuevo como quedaba en la 3.14 (sin el plan de la 3.15). */
+function fresh314(): AppState {
+  const st = initialState(START, null);
+  st.settings.applied = ['plan-3-15'];
+  return applyMigrations(st, START);
+}
+
 describe('3.14: hábitos de fin de semana', () => {
-  const s = applyMigrations(initialState(START, null), START).settings;
+  const s = fresh314().settings;
 
   it('el sábado y el domingo aparecen los suyos; entre semana, ninguno', () => {
     const sat = ids(countedHabits(s, SATURDAY).core);

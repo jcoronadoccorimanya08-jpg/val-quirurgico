@@ -40,6 +40,25 @@ export interface Habit {
    * aparecen ni suman ni restan. Sin esto, todos los días.
    */
   days?: number[];
+  /**
+   * 3.15: en qué lugares cuenta (Casa Bolivia, Casa Perú, Trabajo de viaje). Sin esto, en todos. El gym no va en el
+   * viaje; las compras de la semana, solo en Casa Bolivia.
+   */
+  places?: Place[];
+  /**
+   * 3.15: con `days` de más de un día (sábado y domingo), basta hacerlo uno de esos días seguidos: lavar ropa el
+   * sábado o el domingo.
+   */
+  either?: true;
+}
+
+/** 3.15: dónde estás. Lo eliges tú en Hoy; BilleFlash cambia sola a bolivianos (Bolivia) o soles (Perú y viaje). */
+export type Place = 'bolivia' | 'peru' | 'viaje';
+
+/** 3.15: desde qué día estás en cada lugar (así los días pasados se calculan con el lugar que tenían). */
+export interface PlaceMark {
+  from: ISODate;
+  place: Place;
 }
 
 /**
@@ -52,6 +71,8 @@ export interface PastPlan {
   extras: Habit[];
   coreWeight: number;
   dayGoal: number;
+  /** 3.15: todos los hábitos valen igual (sin peso aparte del núcleo). */
+  equal?: true;
 }
 
 /** 3.14, modo «volver»: una semana de reinicio con meta baja después de unos días sin marcar. */
@@ -164,6 +185,15 @@ export interface Settings {
   coreWeight: number;
   /** Porcentaje mínimo para ganar el día. */
   dayGoal: number;
+  /** 3.15: todos los hábitos valen igual (Atrium, ajedrez y sudoku suman como los demás). */
+  equal?: true;
+  /** 3.15: dónde estás desde cada fecha (el último que empezó vale). Sin esto, Casa Bolivia. */
+  places?: PlaceMark[];
+  /**
+   * 3.15: la meta sube sola 5 % cada 2 semanas ganadas seguidas, hasta 85 %. Es la fecha desde la que se cuentan
+   * las semanas (la última subida o cuando se activó). Sin esto, la meta no sube sola.
+   */
+  goalBump?: ISODate;
   exam: ExamPeriod | null;
   /** Opcional: los estados guardados antes no lo tienen (se lee como null). */
   trip?: TripMode | null;
@@ -251,6 +281,10 @@ export interface DayLog {
   /** Rutinas guiadas de ese día, por id del hábito («rutina», «noche»). */
   routines?: Record<string, RoutineRun>;
   sleep?: SleepLog;
+  /** 3.15: día libre planificado (1 por semana): no cuenta nada y la racha no se pierde. */
+  free?: boolean;
+  /** 3.15: «Voy a descansar»: cuándo empezó la siesta (milisegundos). Al tocar «Ya desperté» pasa a `sleep.naps`. */
+  napStart?: number;
   updatedAt?: string;
 }
 

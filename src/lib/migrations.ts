@@ -4,7 +4,21 @@
  */
 import {
   CORE_WEIGHT_314,
+  DEFAULT_CORE,
   DEFAULT_EXTRAS,
+  GOAL_315,
+  GRATITUDE_HABIT,
+  GYM_MIN_315,
+  MEDITATE_NAME_315,
+  NIGHT_GUIDE_315,
+  READING_GUIDE_315,
+  READING_MIN_315,
+  READING_NAME_315,
+  SLEEP_MIN_315,
+  SPECIAL_315,
+  WAKE_315,
+  WEEKEND_315,
+  WEEKEND_OUT_315,
   guideSteps,
   MAX_EXTRAS,
   MORNING_GUIDE,
@@ -145,7 +159,7 @@ export function keepPastPlan(s: Settings, days: Days, today: ISODate): Settings 
   if (!from || from <= s.startDate) return s;
   const until = addDays(from, -1);
   if ((s.plans ?? []).some((p) => p.until >= until)) return s;
-  const plan: PastPlan = { until, core: s.core, extras: s.extras, coreWeight: s.coreWeight, dayGoal: s.dayGoal };
+  const plan: PastPlan = { until, core: s.core, extras: s.extras, coreWeight: s.coreWeight, dayGoal: s.dayGoal, ...(s.equal ? { equal: true as const } : {}) };
   return { ...s, plans: [...(s.plans ?? []), plan] };
 }
 
@@ -203,7 +217,97 @@ export function nucleo314(state: AppState, today: ISODate): AppState {
   return { ...state, settings: { ...next, applied: [...(s.applied ?? []), ID] } };
 }
 
+// ---------- 3.15: el plan de vacaciones ----------
+
+/** El orden de tus hábitos desde la 3.15 (todos valen igual). */
+export const ORDER_315 = ['sueno', 'rutina', 'gracias', 'lectura30', 'estudio', 'gym', 'anki', 'meditar', 'diario', 'noche', 'atrium', 'ajedrez', 'sudoku'] as const;
+
+/** Un hábito con los textos y pasos de la 3.15 (lo que pediste en el plan). */
+function refresh315(h: Habit): Habit {
+  const next: Habit = { ...h };
+  switch (h.id) {
+    case 'sueno':
+      if (h.min === SLEEP_MIN) next.min = SLEEP_MIN_315;
+      break;
+    case 'rutina':
+      if (h.guide && h.guide.at === MORNING_GUIDE.at) next.guide = { ...h.guide, at: WAKE_315 };
+      break;
+    case 'lectura30':
+      if (h.name === READING_NAME || h.name === READING_NAME_311) next.name = READING_NAME_315;
+      if (!h.min || h.min === READING_MIN || h.min === READING_MIN_311) next.min = READING_MIN_315;
+      next.guide = READING_GUIDE_315;
+      next.steps = guideSteps(READING_GUIDE_315);
+      break;
+    case 'gym':
+      next.places = ['bolivia', 'peru'];
+      if (!h.min || /20 minutos/.test(h.min)) next.min = GYM_MIN_315;
+      break;
+    case 'meditar':
+      delete next.levels;
+      next.name = MEDITATE_NAME_315;
+      break;
+    case 'noche':
+      next.guide = { ...NIGHT_GUIDE_315, at: h.guide?.at || NIGHT_GUIDE_315.at };
+      next.steps = guideSteps(NIGHT_GUIDE_315);
+      break;
+  }
+  return next;
+}
+
+/**
+ * El plan de la 3.15 (función pura, también para un estado nuevo):
+ * - Todos tus hábitos valen igual (`equal`) y la meta del día es 60 %. Atrium, ajedrez y sudoku suman como los demás.
+ * - Agradecimiento y afirmaciones, siempre. Lectura de 15 min, gym de 15 en un día malo, meditar 15 min, la rutina de
+ *   la noche nueva y la alarma a las 05:15.
+ * - Fin de semana (vale el sábado o el domingo): lavar ropa, limpiar y ordenar el cuarto, programación y Claude Code,
+ *   y las compras (solo en Casa Bolivia). El domingo en la noche, la revisión de la semana.
+ * - Los de sábado que ya no van (estantes, cuadernos, aseo) se guardan para vacaciones: su historial se conserva.
+ */
+export function layout315(s: Settings): Settings {
+  const all = [...s.core, ...s.extras, ...s.vacation];
+  const pool = new Map(all.map((h) => [h.id, h]));
+  const base = new Map([...DEFAULT_CORE, ...DEFAULT_EXTRAS, NIGHT_HABIT, GRATITUDE_HABIT].map((h) => [h.id, h]));
+  const ordered = new Set<string>(ORDER_315);
+  const weekendIds = new Set<string>(WEEKEND_315.map((w) => w.id));
+  const outIds = new Set<string>(WEEKEND_OUT_315);
+  const core: Habit[] = [];
+  for (const id of ORDER_315) {
+    const h = pool.get(id) ?? base.get(id);
+    if (h) core.push(refresh315(structuredClone(h)));
+  }
+  // Lo que agregaste tú (núcleo o secundarios) sigue contando, después de los de siempre.
+  for (const h of [...s.core, ...s.extras]) if (!ordered.has(h.id) && !weekendIds.has(h.id) && !outIds.has(h.id) && h.id !== 'lectura') core.push(h);
+  for (const w of WEEKEND_315) {
+    const mine = pool.get(w.id);
+    const h: Habit = mine ? { ...mine, name: w.name, days: w.days } : structuredClone(w);
+    if (w.either) h.either = true;
+    if (w.places) h.places = w.places;
+    if (w.guide && !h.guide) ((h.guide = w.guide), (h.steps = w.steps));
+    core.push(h);
+  }
+  const inCore = new Set(core.map((h) => h.id));
+  const vacation = [...s.vacation.filter((h) => !inCore.has(h.id)), ...[...s.core, ...s.extras].filter((h) => outIds.has(h.id) && !s.vacation.some((v) => v.id === h.id))];
+  return { ...s, core, extras: [], vacation, equal: true, dayGoal: GOAL_315 };
+}
+
+/**
+ * 3.15, el plan de vacaciones (pedido de la persona, 13/12/2026): `layout315`, la meta en 60 % que sube sola cada 2
+ * semanas ganadas, la alarma a las 05:15, el «Día especial» (agradecimiento y diario) y en premios queda solo el
+ * parapente. Tus días pasados se calculan como eran (`keepPastPlan`); tus canjes y tu historial no se tocan.
+ */
+export function plan315(state: AppState, today: ISODate): AppState {
+  const ID = 'plan-3-15';
+  const s = state.settings;
+  if ((s.applied ?? []).includes(ID)) return state;
+  const next = layout315(keepPastPlan(s, state.days, today));
+  next.goalBump = today;
+  if (!next.avisos || next.avisos.manana === '06:05') next.avisos = { ...(next.avisos ?? { noche: '22:00', cama: '23:30' }), manana: WAKE_315 };
+  if (next.specialTypes && !next.specialTypes.some((t) => t.id === SPECIAL_315.id)) next.specialTypes = [...next.specialTypes, { ...SPECIAL_315 }];
+  next.catalog = s.catalog.filter((c) => /parapente/i.test(c.name));
+  return { ...state, settings: { ...next, applied: [...(s.applied ?? []), ID] } };
+}
+
 /** Todo lo de una sola vez, en orden. Devuelve el mismo objeto si no cambió nada. */
 export function applyMigrations(state: AppState, today: ISODate): AppState {
-  return nucleo314(stars313(addNightRoutine(clarity311(addReadingToCore(state, today)), today), today), today);
+  return plan315(nucleo314(stars313(addNightRoutine(clarity311(addReadingToCore(state, today)), today), today), today), today);
 }

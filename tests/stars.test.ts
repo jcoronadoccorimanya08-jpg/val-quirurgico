@@ -182,7 +182,7 @@ describe('versiones viejas y datos guardados', () => {
     expect(out.stars).toEqual({ since: '2026-11-20', at: '2026-11-20T12:00:00.000Z', opening: 12, apps: { '2026-11-21': { b: 2, f: 10 } } });
     expect(out.settings.specialDays).toEqual({ '2026-11-21': { t: 'aventura', m: ['gym'] } });
     expect(out.settings.specialTypes).toBeUndefined();
-    expect(specialTypesOf(out.settings).map((t) => t.id)).toEqual(['aventura', 'familia', 'descanso', 'sin-u']);
+    expect(specialTypesOf(out.settings).map((t) => t.id)).toEqual(['aventura', 'familia', 'descanso', 'sin-u', 'especial']);
     expect(sanitizeState({ ...raw, settings: { ...(raw.settings as object), specialTypes: [] } })!.settings.specialTypes).toEqual([]);
   });
 });

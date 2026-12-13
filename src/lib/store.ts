@@ -36,7 +36,7 @@ import {
   toB64,
 } from './crypto';
 import { addDays, todayISO, type ISODate } from './dates';
-import { canSetSick, habitActive, specialTypesOf, weekOf } from './engine';
+import { canSetFree, canSetSick, goalBumpDue, habitActive, specialTypesOf, weekOf } from './engine';
 import type { FocusMark, FocusNap } from './focus';
 import { bedInTime } from './sleep';
 import { summarizeCycle } from './history';
@@ -46,7 +46,7 @@ import { chestFromRoll } from './rewards';
 import { itemStars, mergeAppStars, starTotals, type AppStarsIn } from './stars';
 import { sanitizeState } from './sanitize';
 import { AVISOS_DEFAULT } from './autoSleep';
-import type { Accent, AppState, Avisos, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, TextSize, TripMode } from './types';
+import type { Accent, AppState, Avisos, CatalogItem, DayLog, ExamPeriod, Habit, HabitGuide, HabitKind, Mood, Place, RoutineRun, Settings, SharedGrand, SleepLog, SpecialDayMark, SpecialDayType, SpecialPrize, TextSize, TripMode } from './types';
 import { deleteVault, readVault, removeLegacyPlaintext, requestPersistence, writeVault, type LockRecord, type VaultRecord } from './vault';
 
 export type Phase = 'loading' | 'setup' | 'locked' | 'unlocked';
@@ -515,6 +515,9 @@ export const actions = {
       if (alt) next.alt = [...(run.alt ?? []), i];
       let core = prev.core;
       let extra = prev.extra;
+      // 3.15: el paso de agradecimiento y afirmaciones marca solo «Agradecimiento y afirmaciones».
+      const habit = [...st.settings.core, ...st.settings.extras].find((h) => h.id === habitId);
+      if (/afirmaci|agradec/i.test(habit?.guide?.steps[i]?.name ?? '') && st.settings.core.some((h) => h.id === 'gracias')) core = { ...core, gracias: true };
       if (next.done.length >= steps) {
         next.end = Math.max(now, run.start);
         finished = true;
@@ -583,6 +586,71 @@ export const actions = {
       else done[id] = true;
       return { ...st, days: { ...st.days, [date]: { ...prev, sickDone: done, updatedAt: new Date().toISOString() } } };
     });
+  },
+
+  // ---------- 3.15 ----------
+
+  /** Dónde estás desde ese día (Casa Bolivia, Casa Perú o Trabajo de viaje). Los días anteriores no cambian. */
+  setPlace(place: Place, from: ISODate) {
+    updateSettings((s) => {
+      const places = [...(s.places ?? []).filter((p) => p.from < from), { from, place }];
+      return { ...s, places };
+    });
+  },
+
+  /** Día libre planificado (1 por semana): no cuenta nada y la racha no se pierde. */
+  setFree(date: ISODate, on: boolean) {
+    update((st) => {
+      if (on && !canSetFree(st.settings, st.days, date)) return st;
+      const prev = st.days[date] ?? { core: {}, extra: {} };
+      // false (no se borra): así la sincronización con una versión vieja no lo trae de vuelta.
+      return { ...st, days: { ...st.days, [date]: { ...prev, free: on, updatedAt: new Date().toISOString() } } };
+    });
+  },
+
+  /** «Voy a descansar»: empieza la siesta (a mano: Rachas ya no la propone). */
+  startNap(date: ISODate, now = Date.now()) {
+    update((st) => {
+      const prev = st.days[date] ?? { core: {}, extra: {} };
+      return { ...st, days: { ...st.days, [date]: { ...prev, napStart: now, updatedAt: new Date().toISOString() } } };
+    });
+  },
+
+  /** «Ya desperté»: la siesta pasa a «Mi sueño» con su hora y sus minutos (mínimo 1). Devuelve los minutos. */
+  endNap(date: ISODate, now = Date.now()): number {
+    let min = 0;
+    update((st) => {
+      const prev = st.days[date];
+      if (!prev?.napStart) return st;
+      min = Math.max(1, Math.min(240, Math.round((now - prev.napStart) / 60_000)));
+      const at = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(prev.napStart));
+      const naps = [...(prev.sleep?.naps ?? []).filter((x) => x.at !== at), { at, min }].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 6);
+      const { napStart: _n, ...rest } = prev;
+      void _n;
+      return { ...st, days: { ...st.days, [date]: { ...rest, sleep: { ...(prev.sleep ?? {}), naps, src: prev.sleep?.src ?? 'mano' }, updatedAt: new Date().toISOString() } } };
+    });
+    return min;
+  },
+
+  /** Cancela «Voy a descansar» sin anotar nada. */
+  cancelNap(date: ISODate) {
+    update((st) => {
+      const prev = st.days[date];
+      if (!prev?.napStart) return st;
+      const { napStart: _n, ...rest } = prev;
+      void _n;
+      return { ...st, days: { ...st.days, [date]: rest } };
+    });
+  },
+
+  /** La meta sube 5 % si ganaste 2 semanas seguidas (hasta 85 %). Desde hoy: tus días pasados no cambian. */
+  bumpGoal(today: ISODate): number | null {
+    const st = snap.state;
+    if (!st) return null;
+    const goal = goalBumpDue(st.settings, st.days, today);
+    if (!goal) return null;
+    updatePlan((s) => ({ ...s, dayGoal: goal, goalBump: today }));
+    return goal;
   },
 
   useWildcard(date: ISODate) {

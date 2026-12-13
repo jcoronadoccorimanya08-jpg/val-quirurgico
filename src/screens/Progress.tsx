@@ -6,7 +6,8 @@ import { SLEEP_TARGET_MIN } from '../lib/config';
 import { formatLong, formatRange, rangeDates, weekdayShort, type ISODate } from '../lib/dates';
 import { routineHistory } from '../lib/routine';
 import { hm, pctBySleep, sleepWeek } from '../lib/sleep';
-import { allSegmentProgress, cycleEnd, cycleStats, dailySeries, dayPct, habitLabel, habitStats, isWon, lastPlayableDay, moodStats } from '../lib/engine';
+import { allSegmentProgress, cycleEnd, cycleStats, dailySeries, dayNumber, dayPct, habitLabel, habitStats, isFreeDay, isWon, lastPlayableDay, moodStats } from '../lib/engine';
+import { diffDays } from '../lib/dates';
 import { OTHER_NAME, VICTORY_PCT, teamFor } from '../lib/team';
 import type { AppState } from '../lib/types';
 
@@ -35,6 +36,33 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
   return (
     <>
       <ScreenHeader eyebrow="Avance" title="Tu ciclo" subtitle={formatRange(s.startDate, cycleEnd(s))} />
+
+      <details className="card guide-card">
+        <summary>📖 Cómo leer tu avance (1 minuto)</summary>
+        <ul>
+          <li>
+            <b>Los 4 números de arriba:</b> días ganados (llegaste a tu meta del día, hoy {Math.round(s.dayGoal)} %), tu promedio, las semanas ganadas
+            ({s.weeklyGoal} de 7 días) y los días que quedan.
+          </li>
+          <li>
+            <b>La montaña:</b> cada punto es un día; la línea suave es tu promedio de 7 días. Si sube, vas mejorando aunque falles un día.
+          </li>
+          <li>
+            <b>El mapa del ciclo:</b> cada cuadradito numerado es un día (el número es el día del ciclo). Más oscuro = más %, el color fuerte = día
+            ganado y 🌴 = día libre. Cada fila es una semana; el ✓ al final, semana ganada. Toca un día para corregirlo.
+          </li>
+          <li>
+            <b>Hábitos:</b> el % es cuántos días lo hiciste de los que te tocaban. Mira el más bajo: ese es el que conviene hacer más fácil (usa la
+            versión mínima), no el que tienes que forzar.
+          </li>
+          <li>
+            <b>Tu sueño:</b> si los días después de dormir bien tu % es más alto, acostarte temprano es tu mejor palanca.
+          </li>
+          <li>
+            <b>La racha:</b> si no ganas un día se congela ❄️; ganas el siguiente y sigue. Recién con 3 días seguidos sin volver se reinicia.
+          </li>
+        </ul>
+      </details>
 
       <div className="tiles">
         <div className="tile">
@@ -83,16 +111,19 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
                 {dates.map((d) => {
                   const future = d > today;
                   const pct = dayPct(s, state.days, d);
+                  const free = isFreeDay(state.days, d);
                   return (
                     <button
                       key={d}
                       type="button"
                       role="gridcell"
-                      className={`cell ${future ? 'future' : bucket(pct, isWon(s, state.days, d))} ${d === today ? 'today' : ''}`}
+                      className={`cell num ${future ? 'future' : free ? 'free' : bucket(pct, isWon(s, state.days, d))} ${d === today ? 'today' : ''}`}
                       disabled={future}
-                      aria-label={`${formatLong(d)}: ${future ? 'por venir' : `${Math.round(pct)}%`}`}
+                      aria-label={`Día ${dayNumber(s.startDate, d)}, ${formatLong(d)}: ${future ? 'por venir' : free ? 'día libre' : `${Math.round(pct)}%`}`}
                       onClick={() => onOpenDay(d)}
-                    />
+                    >
+                      {free ? '🌴' : dayNumber(s.startDate, d)}
+                    </button>
                   );
                 })}
                 {Array.from({ length: 7 - dates.length }, (_, i) => (
@@ -201,17 +232,22 @@ export function ProgressScreen({ state, today, onOpenDay }: Props) {
         <>
           <SectionTitle aside={`${state.history.length}`}>Ciclos anteriores</SectionTitle>
           <div className="group" aria-label="Ciclos anteriores">
-            {[...state.history].reverse().map((c) => (
-              <div key={c.archivedAt + c.start} className="item">
-                <div className="txt">
-                  <b>{formatRange(c.start, c.end)}</b>
-                  <span>
-                    {c.daysWon} de {c.days} días ganados · promedio {c.avgPct} % · {c.weeksWon}/{c.weeksTotal} semanas · {c.badges}{' '}
-                    {c.badges === 1 ? 'insignia' : 'insignias'} · {c.starsEarned !== undefined ? `${c.starsEarned} ⭐ ganadas` : `Bs ${c.fundEarned} al fondo`}
-                  </span>
+            {[...state.history].reverse().map((c) => {
+              // 3.15: tus días no se borran al empezar un ciclo nuevo: la montaña de cada ciclo se sigue viendo.
+              const past = dailySeries({ ...s, startDate: c.start, cycleLength: diffDays(c.start, c.end) + 1 }, state.days, c.end);
+              return (
+                <div key={c.archivedAt + c.start} className="item stack">
+                  <div className="txt">
+                    <b>{formatRange(c.start, c.end)}</b>
+                    <span>
+                      {c.daysWon} de {c.days} días ganados · promedio {c.avgPct} % · {c.weeksWon}/{c.weeksTotal} semanas · {c.badges}{' '}
+                      {c.badges === 1 ? 'insignia' : 'insignias'} · {c.starsEarned !== undefined ? `${c.starsEarned} ⭐ ganadas` : `Bs ${c.fundEarned} al fondo`}
+                    </span>
+                  </div>
+                  {past.some((x) => x.pct > 0) && <Mountain data={past} goal={s.dayGoal} onPick={onOpenDay} />}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
@@ -247,7 +283,7 @@ function SleepStats({ state, today }: { state: AppState; today: ISODate }) {
               Esta semana dormiste <b>{hm(w.avg ?? 0)}</b> por noche{w.bedAvg ? `, a la cama a las ${w.bedAvg} en promedio` : ''}.{' '}
               {w.debt > 0 ? (
                 <>
-                  Te faltaron <b>{hm(w.debt)}</b> para llegar a 7 h cada noche{w.naps ? ` (las siestas sumaron ${hm(w.naps)})` : ''}. Como te levantas a las 6, lo que más ayuda es acostarte antes.
+                  Te faltaron <b>{hm(w.debt)}</b> para llegar a 7 h cada noche{w.naps ? ` (las siestas sumaron ${hm(w.naps)})` : ''}. Como te levantas a las 5:15, lo que más ayuda es acostarte antes.
                 </>
               ) : (
                 'Llegaste a 7 h todas las noches que anotaste. 💪'

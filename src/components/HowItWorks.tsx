@@ -9,13 +9,14 @@ import { Icon } from './Icon';
 export const WHATS_NEW = {
   version: __APP_VERSION__,
   items: [
-    '💪 Núcleo nuevo: Anki, Meditar, Diario del día y la rutina de la noche son del núcleo (lo que haces sí o sí). Atrium, ajedrez y sudoku quedan de secundarios y suman poquito. Tus días pasados no cambian.',
-    '🧺 Hábitos de fin de semana: el sábado lavar ropa, limpiar tu cuarto y tus estantes, ordenar cuadernos y tareas y el aseo completo; el domingo, las compras de la semana. Solo aparecen ese día. Los días se cambian en Ajustes.',
-    '📖 Una sola lectura de 30 min, con cronómetro. Vale tu libro o lo de la U.',
-    '🌙 Rutina de la noche nueva (35 min): pendientes, mochila y ropa, y repasar una materia. Te avisa a las 22:00.',
-    '🎧 Tu audio en la rutina de la mañana: lo eliges en Ajustes → Núcleo → Rutina de la mañana y le das play en su paso. Se guarda cifrado solo en este teléfono.',
-    '👋 Si pasan 3 días sin marcar, te recibe con «Bienvenido de vuelta» y una semana de reinicio con meta baja.',
-    '🏆 Los premios y el ánimo viven solo aquí: el gran premio compartido ahora se reclama en Val Q. «Diario del día» lo marcas tú (ya no se lee Mi Diario).',
+    '📍 3 lugares que eliges en Hoy: Casa Bolivia (todo, con compras), Casa Perú (sin compras) y Trabajo de viaje (cara, dientes y barba; sin ducha ni gym). BilleFlash cambia sola a bolivianos o soles.',
+    '🎯 Meta del día: 60 %, y todos tus hábitos valen igual (Atrium, ajedrez y sudoku también). Sube 5 % cada 2 semanas ganadas seguidas, hasta 85 %. La versión mínima vale.',
+    '❄️ Racha congelada: si no ganas un día, tu racha se congela en vez de perderse. Ganas hoy y se descongela. Recién con 3 días seguidos sin volver se reinicia.',
+    '🌴 Un día libre por semana: no cuenta nada y la racha no se pierde. Y ⭐ Día especial: solo agradecimiento y diario.',
+    '🧺 Fin de semana (sábado o domingo): lavar ropa, limpiar y ordenar el cuarto y aprender programación. El domingo en la noche, la revisión de la semana (5 min).',
+    '⏰ Alarma a las 05:15. Lectura de 15 min, rutina de la noche nueva y «😴 Voy a descansar» para las siestas.',
+    '🎧 Ya puedes elegir tu audio: la app ya no se bloquea mientras lo buscas.',
+    '🏆 En premios queda solo el parapente; agrega, edita o borra los tuyos en Premios.',
   ],
 };
 

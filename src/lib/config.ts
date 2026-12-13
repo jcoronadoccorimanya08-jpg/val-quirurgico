@@ -116,12 +116,82 @@ export const SLEEP_TARGET_MIN = 7 * 60;
 /** Para cumplir «Dormir» (día malo): a la cama hasta esta hora. */
 export const BED_LIMIT = '00:00';
 export const BED_CHIPS = ['22:30', '23:00', '23:30', '00:00', '00:30', '01:00', '01:30', '02:00'] as const;
-export const WAKE_CHIPS = ['05:30', '06:00', '06:30', '07:00'] as const;
+export const WAKE_CHIPS = ['05:15', '05:30', '06:00', '06:30', '07:00'] as const;
 export const NAP_AT_CHIPS = ['13:00', '14:00', '15:00', '16:00'] as const;
 export const NAP_MIN_CHIPS = [10, 20, 30, 45, 60] as const;
 
-/** Modo enfermo: el día se reduce a estos mínimos; si haces todos, el día se gana. */
-export const SICK_ITEMS = [
+// ---------- 3.15: plan de vacaciones ----------
+
+/** Meta del día desde la 3.15 (y la versión mínima vale). Sube 5 % cada 2 semanas ganadas seguidas, hasta 85 %. */
+export const GOAL_315 = 60;
+export const GOAL_STEP = 5;
+export const GOAL_MAX = 85;
+/** Semanas ganadas seguidas para que la meta suba. */
+export const GOAL_WEEKS = 2;
+
+/** Racha congelada: si no ganas un día, la racha se congela (❄️). Recién con 3 días seguidos sin volver se reinicia. */
+export const FREEZE_DAYS = 3;
+
+/** Alarma y rutina de la mañana desde la 3.15. */
+export const WAKE_315 = '05:15';
+
+export const PLACES: { id: 'bolivia' | 'peru' | 'viaje'; emoji: string; name: string; detail: string }[] = [
+  { id: 'bolivia', emoji: '🇧🇴', name: 'Casa Bolivia', detail: 'Rutina completa con ducha y gym, y las compras de la semana. BilleFlash en bolivianos.' },
+  { id: 'peru', emoji: '🇵🇪', name: 'Casa Perú', detail: 'Igual, pero sin las compras de la semana. BilleFlash en soles.' },
+  { id: 'viaje', emoji: '🧳', name: 'Trabajo de viaje', detail: 'Cara, dientes y barba; sin ducha y sin gym. BilleFlash en soles.' },
+];
+
+/** En el viaje, el paso de la ducha cambia por este. */
+export const TRIP_WASH = { name: 'Lavarme la cara, dientes y barba', min: 5 };
+
+/** 3.15: agradecimiento y afirmaciones van siempre, en los 3 lugares (y en el modo enfermo y el día especial). */
+export const GRATITUDE_HABIT: Habit = { id: 'gracias', name: 'Agradecimiento y afirmaciones', min: 'Aunque sea uno de cada uno.' };
+
+/** 3.15: lectura de 15 min (día malo: 10), con cronómetro. */
+export const READING_NAME_315 = 'Lectura 15 min';
+export const READING_MIN_315 = 'Día malo: 10 minutos. Vale tu libro o lo de la U.';
+export const READING_GUIDE_315: HabitGuide = { at: '', steps: [{ name: 'Leer', min: 15 }] };
+export const GYM_MIN_315 = 'Día malo: 15 minutos, aunque sea lo básico.';
+export const MEDITATE_NAME_315 = 'Meditar 15 min';
+export const SLEEP_MIN_315 = 'Día malo: a la cama antes de las 00:00 (igual te levantas a las 5:15). La siesta se anota aparte.';
+
+/** Rutina de la noche desde la 3.15. */
+export const NIGHT_GUIDE_315: HabitGuide = {
+  at: '22:00',
+  steps: [
+    { name: 'Tachar el día', min: 2 },
+    { name: 'Pasar lo de mañana al calendario', min: 5 },
+    { name: 'Diario', min: 5 },
+    { name: 'Alistarme: mochila y ropa', min: 10 },
+  ],
+};
+
+/** Revisión de la semana (domingo en la noche, 5 min): como una rutina de la noche de toda la semana. */
+export const REVIEW_GUIDE: HabitGuide = {
+  at: '21:30',
+  steps: [
+    { name: '¿Qué funcionó esta semana?', min: 2 },
+    { name: '¿Qué quito o cambio?', min: 2 },
+    { name: 'Lo más importante de la semana que viene', min: 1 },
+  ],
+};
+
+/** Fin de semana desde la 3.15: vale el sábado o el domingo. Las compras, solo en Casa Bolivia. */
+export const WEEKEND_315: Habit[] = [
+  { id: 'ropa', name: 'Lavar ropa', days: [SUNDAY, SATURDAY], either: true },
+  { id: 'cuarto', name: 'Limpiar y ordenar mi cuarto', days: [SUNDAY, SATURDAY], either: true },
+  { id: 'programa', name: 'Aprender programación y Claude Code', days: [SUNDAY, SATURDAY], either: true },
+  { id: 'compras', name: 'Compras de la semana', days: [SUNDAY, SATURDAY], either: true, places: ['bolivia'] },
+  { id: 'revision', name: 'Revisión de la semana (5 min)', days: [SUNDAY], guide: REVIEW_GUIDE, steps: guideSteps(REVIEW_GUIDE) },
+];
+/** Los de sábado de la 3.14 que ya no están en el plan: se guardan para vacaciones (su historial se conserva). */
+export const WEEKEND_OUT_315 = ['estantes', 'cuadernos', 'aseo'];
+
+/** Día especial de la 3.15: solo agradecimiento y diario. */
+export const SPECIAL_315: SpecialDayType = { id: 'especial', emoji: '⭐', name: 'Día especial', habits: ['gracias', 'diario'] };
+
+/** Modo enfermo hasta la 3.14 (los días que ya marcaste se siguen contando con estos). */
+export const SICK_ITEMS_314 = [
   { id: 'recuperar', name: 'Recuperarte', short: 'Recuperar', detail: 'Dormir más, 2 a 3 litros de líquido y comer aunque sea sopa.' },
   {
     id: 'mente',
@@ -137,6 +207,24 @@ export const SICK_ITEMS = [
     detail: 'Márcalo en la noche si hoy no entraste a TikTok, Instagram, Facebook ni Free Fire. WhatsApp y YouTube para estudiar sí.',
   },
 ] as const;
+
+/** Modo enfermo (3.15): el día se reduce a estos mínimos; si haces todos, el día se gana. */
+export const SICK_ITEMS = [
+  { id: 'dormir', name: 'Dormir', short: 'Dormir', detail: 'Descansa todo lo que puedas. Hoy dormir es tu trabajo.' },
+  { id: 'agua', name: 'Medicina o agua', short: 'Agua', detail: 'Tu medicina a su hora, o 2 a 3 litros de agua o mates.' },
+  { id: 'gracias', name: 'Agradecimiento', short: 'Gracias', detail: 'Tus agradecimientos y afirmaciones, aunque sea desde la cama.' },
+  { id: 'diario', name: 'Diario', short: 'Diario', detail: 'Unas líneas de cómo te sentiste hoy.' },
+] as const;
+
+export type SickItem = { readonly id: string; readonly name: string; readonly short: string; readonly detail: string };
+
+/** Con qué mínimos se cuenta un día en modo enfermo: los de la 3.14 si ese día ya los usaste. */
+export function sickItemsFor(done: Record<string, boolean> | undefined): readonly SickItem[] {
+  const keys = Object.keys(done ?? {});
+  const old = new Set<string>(SICK_ITEMS_314.map((x) => x.id));
+  const now = new Set<string>(SICK_ITEMS.map((x) => x.id));
+  return keys.some((k) => old.has(k)) && !keys.some((k) => now.has(k)) ? SICK_ITEMS_314 : SICK_ITEMS;
+}
 
 /** Máximo de días seguidos en modo enfermo (para que no se vuelva excusa). */
 export const SICK_MAX_DAYS = 3;
@@ -194,6 +282,7 @@ export const DEFAULT_SPECIAL_TYPES: SpecialDayType[] = [
   { id: 'familia', emoji: '👨‍👩‍👧', name: 'Paseo en familia', habits: ['sueno', 'rutina', 'diario', 'meditar'] },
   { id: 'descanso', emoji: '😌', name: 'Descanso', habits: ['sueno', 'rutina'], weekMax: 1 },
   { id: 'sin-u', emoji: '🏫', name: 'Sin U', habits: ['sueno', 'rutina', 'gym', 'estudio', 'lectura30', 'anki', 'ajedrez', 'sudoku', 'diario', 'meditar', 'noche'] },
+  { id: 'especial', emoji: '⭐', name: 'Día especial', habits: ['gracias', 'diario'] },
 ];
 export const SPECIAL_EMOJIS = ['🏔️', '🚶', '🏍️', '🪂', '👨‍👩‍👧', '😌', '🏫', '🎉', '⚽', '🏖️', '🎂', '🧳'] as const;
 export const MAX_SPECIAL_TYPES = 10;

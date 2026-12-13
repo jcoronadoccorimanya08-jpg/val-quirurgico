@@ -6,6 +6,7 @@ import { HowItWorks } from '../components/HowItWorks';
 import { Icon } from '../components/Icon';
 import { avisosOf } from '../lib/autoSleep';
 import { RoutineEditor } from '../components/Routine';
+import { holdLockForPicker } from '../lib/picker';
 import { PatternPad } from '../components/PatternPad';
 import { ReportCard } from '../components/ReportCard';
 import { checkForUpdate } from '../components/UpdateBanner';
@@ -319,7 +320,7 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
           onChange={(v) => actions.setNumber('coreWeight', v)}
         />
         <Stepper title="Meta semanal" note={`${s.weeklyGoal} de 7 días ganados`} value={s.weeklyGoal} min={4} max={7} step={1} onChange={(v) => actions.setNumber('weeklyGoal', v)} />
-        <Item title="Empezar un ciclo nuevo" note={phase === 'finished' ? 'Tu ciclo terminó.' : 'Reinicia semanas, cofres y canjes. Tus hábitos se conservan.'}>
+        <Item title="Empezar un ciclo nuevo" note={phase === 'finished' ? 'Tu ciclo terminó.' : 'Empiezan de cero las semanas y los cofres. No se borra nada: tus días, tu historial y tu montaña se guardan.'}>
           <button type="button" className="btn sm" onClick={() => setPending({ kind: 'restart', date: restartDate })}>
             Nuevo
           </button>
@@ -536,7 +537,14 @@ export function SettingsScreen({ state, today, hasBio }: { state: AppState; toda
               <button type="button" className="btn block" onClick={() => void doBackup('copy')}>
                 <Icon name="copy" size={18} /> Copiar respaldo
               </button>
-              <button type="button" className="btn ghost block" onClick={() => fileRef.current?.click()}>
+              <button
+                type="button"
+                className="btn ghost block"
+                onClick={() => {
+                  holdLockForPicker();
+                  fileRef.current?.click();
+                }}
+              >
                 <Icon name="upload" size={18} /> Restaurar desde archivo
               </button>
               <button type="button" className="btn ghost block" onClick={() => setPaste(paste === null ? '' : null)}>
@@ -641,7 +649,7 @@ function confirmContent(p: Pending, cycleLength: number): { title: string; body:
     case 'restart':
       return {
         title: 'Empezar un ciclo nuevo',
-        body: `El nuevo ciclo de ${cycleLength} días empezaría el ${formatLong(p.date)}. Se reinician las semanas, los cofres y los canjes; tus hábitos se conservan y el resumen de este ciclo queda en Avance → Ciclos anteriores. Haz un respaldo antes si quieres guardar este ciclo.`,
+        body: `El nuevo ciclo de ${cycleLength} días empezaría el ${formatLong(p.date)}. Empiezan de cero las semanas, los cofres y los canjes del ciclo. No se borra nada: tus hábitos, tus días marcados, tus ⭐ y tu montaña se guardan, y el resumen de este ciclo queda en Avance → Ciclos anteriores, con su montaña.`,
         confirmLabel: 'Empezar',
       };
     case 'restore':

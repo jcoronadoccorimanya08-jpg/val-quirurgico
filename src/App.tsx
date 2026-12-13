@@ -5,7 +5,9 @@ import { TestBar } from './components/TestBar';
 import { BottomNav, ToastHost, type Tab } from './components/ui';
 import { UpdateBanner, useServiceWorker } from './components/UpdateBanner';
 import { canShareFiles, downloadBackupText, serializeBackup, shareBackupText } from './lib/backup';
-import { allSegmentProgress, lastPlayableDay, weeklyPcts } from './lib/engine';
+import { allSegmentProgress, lastPlayableDay, placeOn, weeklyPcts } from './lib/engine';
+import { takePickerHold } from './lib/picker';
+import { publishPlace } from './lib/place';
 import { toast } from './lib/feedback';
 import { useMediaQuery, useToday } from './lib/hooks';
 import { focusMarks, marksText, readFocusDays } from './lib/focus';
@@ -54,7 +56,16 @@ export function App() {
     // 3.14: el gran premio compartido se reclama en Val Q (Bitácora ya no muestra premios).
     writeShare({ start: state.settings.startDate, weeks: weeklyPcts(state.settings, state.days, today), ...(state.settings.grand?.claimedAt ? { grandClaimed: true } : {}) });
     sendWidget(buildWidgetPayload(state, today, { test: Boolean(test) }));
+    // 3.15: BilleFlash cambia sola a bolivianos o soles según dónde estás (solo el lugar, nada más).
+    publishPlace(placeOn(state.settings, today), Boolean(test));
   }, [state, today, test]);
+
+  // 3.15: la meta sube 5 % cada 2 semanas ganadas seguidas (hasta 85 %).
+  useEffect(() => {
+    if (phase !== 'unlocked' || test) return;
+    const goal = actions.bumpGoal(today);
+    if (goal) toast(`🎯 2 semanas ganadas seguidas: tu meta del día sube a ${goal} %.`, 'reward');
+  }, [phase, today, test]);
 
   // Rachas: las horas de tus avisos del celular (mañana, noche y a la cama).
   const avisos = state?.settings.avisos;
@@ -81,7 +92,9 @@ export function App() {
         return;
       }
       const minutes = getState()?.settings.autoLockMinutes ?? 1;
-      if (hiddenAt.current !== null && Date.now() - hiddenAt.current >= minutes * 60_000) lock();
+      // 3.15: si saliste para elegir un archivo (tu audio, un respaldo), no se bloquea al volver.
+      const picking = takePickerHold();
+      if (!picking && hiddenAt.current !== null && Date.now() - hiddenAt.current >= minutes * 60_000) lock();
       hiddenAt.current = null;
       setCurtain(false);
     };

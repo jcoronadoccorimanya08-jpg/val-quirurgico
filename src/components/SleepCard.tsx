@@ -2,12 +2,13 @@
  * «Mi sueño» en Hoy: con 3 toques (me dormí, me levanté y, si hubo, la siesta) ves cuánto dormiste. Si te fuiste
  * a la cama hasta las 00:00, «Dormir» se marca solo. Va en el día en que te levantas.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BED_CHIPS, NAP_AT_CHIPS, NAP_MIN_CHIPS, WAKE_CHIPS } from '../lib/config';
 import { addDays, weekdayShort, type ISODate } from '../lib/dates';
 import { haptic, toast } from '../lib/feedback';
 import { hm, isHHMM, napMinutes, nightMinutes } from '../lib/sleep';
 import { napKey, nightKey, proposals } from '../lib/autoSleep';
+// napKey sigue para las siestas que Rachas proponía antes de la 3.15 (ya no propone ninguna).
 import { actions } from '../lib/store';
 import type { SleepLog } from '../lib/types';
 import { SLEEP_PERMISSION_URL, useAutoSleep, useBridgeStatus } from '../lib/widget';
@@ -45,7 +46,54 @@ function Chips({ label, chips, value, disabled, onPick }: { label: string; chips
   );
 }
 
-export function SleepCard({ date, today, log, editable, seen = [] }: { date: ISODate; today: ISODate; log: SleepLog | undefined; editable: boolean; seen?: string[] }) {
+/**
+ * 3.15: «Voy a descansar» (pedido de la persona): las siestas van solo a mano. Tocas al acostarte y «Ya desperté» al
+ * levantarte; se anota sola con su hora y sus minutos. La noche la detecta Rachas.
+ */
+export function NapButton({ date, napStart }: { date: ISODate; napStart?: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!napStart) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, [napStart]);
+  if (napStart) {
+    const min = Math.max(0, Math.round((Date.now() - napStart) / 60_000));
+    return (
+      <div className="nap-now" role="group" aria-label="Siesta en curso">
+        <button
+          type="button"
+          className="btn primary block"
+          onClick={() => {
+            const m = actions.endNap(date);
+            haptic(10);
+            toast(`☕ Siesta de ${m} min anotada en «Mi sueño».`, 'success');
+          }}
+        >
+          ☀️ Ya desperté · llevas {min} min
+        </button>
+        <button type="button" className="link-btn" onClick={() => actions.cancelNap(date)}>
+          No era siesta: cancelar
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="btn block"
+      onClick={() => {
+        actions.startNap(date);
+        haptic(10);
+        toast('😴 Que descanses. Al levantarte toca «Ya desperté».');
+      }}
+    >
+      😴 Voy a descansar
+    </button>
+  );
+}
+
+export function SleepCard({ date, today, log, editable, seen = [], napStart }: { date: ISODate; today: ISODate; log: SleepLog | undefined; editable: boolean; seen?: string[]; napStart?: number }) {
   const auto = useAutoSleep();
   const bridge = useBridgeStatus();
   const prop = proposals(auto, date, log, seen);
@@ -179,6 +227,7 @@ export function SleepCard({ date, today, log, editable, seen = [] }: { date: ISO
           ))}
         </ul>
       )}
+      {editable && date === today && <NapButton date={date} napStart={napStart} />}
       {editable &&
         (addingNap ? (
           <div className="nap-add">
@@ -218,7 +267,7 @@ export function SleepCard({ date, today, log, editable, seen = [] }: { date: ISO
           </div>
         ) : (
           <button type="button" className="btn ghost block" onClick={() => setAddingNap(true)}>
-            ☕ Anotar una siesta
+            ☕ Anotar una siesta que ya pasó
           </button>
         ))}
     </section>

@@ -50,6 +50,7 @@ export function parseAutoSleep(text: string): AutoSleep | null {
 }
 
 export const nightKey = (n: AutoNight): string => `${n.d}:${n.bed}-${n.wake}`;
+/** Para lo que ya se había rechazado antes de la 3.15. */
 export const napKey = (n: AutoNap): string => `nap:${n.d}:${n.at}`;
 
 /** Lo que se te propone para ese día: la noche (si no la anotaste tú) y las siestas que todavía no están. */
@@ -59,15 +60,14 @@ export function proposals(auto: AutoSleep | null, date: ISODate, log: SleepLog |
   const n = auto.noches.find((x) => x.d === date);
   const same = n && log?.bed === n.bed && log?.wake === n.wake;
   const night = n && !skip.has(nightKey(n)) && !same && !(log?.bed && log?.wake && log.src !== 'auto') ? n : null;
-  const naps = auto.siestas.filter((x) => x.d === date && !skip.has(napKey(x)) && !(log?.naps ?? []).some((y) => Math.abs(toMin(y.at) - toMin(x.at)) < 30));
-  return { night, naps };
+  // 3.15 (pedido de la persona): las siestas van solo a mano, con «Voy a descansar». Rachas solo detecta la noche.
+  return { night, naps: [] };
 }
-
-const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 // ---------------------------------------------------------------- Avisos del celular (Rachas)
 
-export const AVISOS_DEFAULT: Avisos = { manana: '06:05', noche: '22:00', cama: '23:30' };
+/** 3.15: la alarma de la mañana a las 05:15 (antes 06:05). */
+export const AVISOS_DEFAULT: Avisos = { manana: '05:15', noche: '22:00', cama: '23:30' };
 
 export const avisosOf = (a: Avisos | undefined): Avisos => a ?? AVISOS_DEFAULT;
 

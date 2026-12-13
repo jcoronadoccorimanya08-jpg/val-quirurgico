@@ -34,9 +34,23 @@ async function onboard(page: Page, { exam }: { exam: boolean }) {
   await expect(page.getByRole('heading', { name: 'Día 1 de 90' })).toBeVisible();
 }
 
-// 3.14: el núcleo de cada día (9). El sábado se suma lo de la casa (5) y el domingo, las compras.
-const CORE = ['Dormir: a la cama a las 23:00', 'Rutina de la mañana', 'Gym', 'Bloque profundo sin celular', 'Lectura 30 min', 'Anki', 'Meditar', 'Diario del día', 'Rutina de la noche'];
-const SATURDAY = ['Lavar ropa', 'Limpiar mi cuarto', 'Limpiar mis estantes', 'Ordenar cuadernos y tareas', 'Aseo completo'];
+// 3.15: los 13 de cada día valen igual (meta 60 %). El fin de semana (sábado o domingo) se suman 4 y el domingo, la revisión.
+const CORE = [
+  'Dormir: a la cama a las 23:00',
+  'Rutina de la mañana',
+  'Agradecimiento y afirmaciones',
+  'Lectura 15 min',
+  'Bloque profundo sin celular',
+  'Gym',
+  'Anki',
+  'Meditar 15 min',
+  'Diario del día',
+  'Rutina de la noche',
+  'Un caso en Atrium',
+  'Una partida de ajedrez',
+  'Un sudoku',
+];
+const WEEKEND = ['Lavar ropa', 'Limpiar y ordenar mi cuarto', 'Aprender programación y Claude Code', 'Compras de la semana'];
 
 async function tap(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
@@ -62,21 +76,19 @@ function wav(): Buffer {
   return b;
 }
 
-test('crea el patrón, gana el día con 65% y lo protege al recargar', async ({ page }) => {
+test('crea el patrón, gana el día con 60% y lo protege al recargar', async ({ page }) => {
   await onboard(page, { exam: false });
   await expect(page.getByText('Tender la cama y ducha, 10 min (o solo cara y aseo)')).toBeVisible(); // pasos de la rutina
-  // Es sábado: aparece lo de la casa; las compras son del domingo.
-  for (const name of SATURDAY) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Compras para la semana/ })).toHaveCount(0);
+  // Es sábado: aparece lo del fin de semana (con las compras, en Casa Bolivia); la revisión es del domingo.
+  for (const name of WEEKEND) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Revisión de la semana/ })).toHaveCount(0);
 
-  for (const name of CORE) await tap(page, name);
-  // 9 de los 14 del núcleo de hoy (85 % / 14 cada uno) = 55 %.
-  await expect(page.getByLabel('Porcentaje del día')).toContainText('55');
-  await expect(page.getByLabel('Porcentaje del día')).toContainText('Te faltan 2 del núcleo');
+  for (const name of CORE.slice(0, 10)) await tap(page, name);
+  // 10 de los 17 de hoy, todos valen igual = 59 %.
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('59');
   await tap(page, 'Lavar ropa');
-  await tap(page, 'Un caso en Atrium');
-  // 10 × 85/14 + 15 % / 3 secundarios = 65,7 %: pasa la meta.
-  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 66%' })).toBeVisible();
+  // 11 de 17 = 64,7 %: pasa la meta de 60 %.
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 65%' })).toBeVisible();
 
   // Al recargar pide el patrón; uno incorrecto no abre
   await page.reload();
@@ -105,30 +117,42 @@ test('ánimo del día con un toque e insignias en Premios', async ({ page }) => 
   await expect(page.getByRole('region', { name: 'Insignias' })).toContainText('0 de 6');
 });
 
-test('modo examen: solo cuenta el núcleo y ganas con el 65 % de él', async ({ page }) => {
+test('modo examen: solo cuenta el núcleo y ganas con el 60 % de él', async ({ page }) => {
   await onboard(page, { exam: true });
-  await expect(page.getByText(/Modo examen hasta el/)).toContainText('Ganas con 10 de 14.');
-  for (const name of CORE) await tap(page, name);
-  await expect(page.getByLabel('Porcentaje del día')).toContainText('64');
+  await expect(page.getByText(/Modo examen hasta el/)).toContainText('Ganas con 11 de 17.');
+  for (const name of CORE.slice(0, 10)) await tap(page, name);
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('59');
   await tap(page, 'Lavar ropa');
-  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 71%' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 65%' })).toBeVisible();
 });
 
-test('meditar sube a 15 minutos desde la semana 2', async ({ page }) => {
+test('3.15: meditar y lectura son de 15 minutos desde el primer día', async ({ page }) => {
   await onboard(page, { exam: false });
-  await expect(page.getByRole('button', { name: /Meditar 10 min/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Meditar 15 min/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Lectura 15 min/ })).toBeVisible();
   await page.clock.setFixedTime(new Date('2026-11-15T21:00:00-04:00'));
   await page.reload();
   await draw(page, PATTERN);
-  await expect(page.getByRole('button', { name: /Meditar 15 min/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Meditar 15 min/ })).toBeVisible();
 });
 
-test('premios: fondo, lista con precios y premio especial editable', async ({ page }) => {
+test('premios: agregas, editas y quitas los tuyos, y el premio especial es editable', async ({ page }) => {
   await onboard(page, { exam: false });
   await page.locator('nav.nav').getByRole('button', { name: 'Premios' }).click();
   await expect(page.locator('.fund-amount')).toContainText('0');
-  for (const p of ['Perfume', 'Carne en un buen lugar', 'Karting o escalada', 'Zapatillas']) await expect(page.getByLabel(p, { exact: true })).toBeVisible();
-  await expect(page.getByText('Más adelante')).toBeVisible();
+  // 3.15: los de ejemplo ya no están; agregas los tuyos.
+  await expect(page.getByLabel('Perfume', { exact: true })).toHaveCount(0);
+  await page.getByLabel('Nuevo premio').fill('Mi premio');
+  await page.getByLabel('Precio en Bs').fill('500');
+  await page.getByRole('button', { name: 'Agregar premio' }).click();
+  await expect(page.getByLabel('Mi premio', { exact: true })).toContainText('Bs 500');
+  await page.getByRole('button', { name: 'Editar Mi premio' }).click();
+  await page.getByLabel('Nombre del premio').fill('Otro premio');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByLabel('Otro premio', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Editar Otro premio' }).click();
+  await page.getByRole('button', { name: 'Quitar de la lista' }).click();
+  await expect(page.getByLabel('Otro premio', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Editar premio especial' }).click();
   await page.getByPlaceholder('Ej.: Vuelo a…').fill('Mi viaje');
   await page.getByRole('button', { name: 'Guardar' }).click();
@@ -155,9 +179,9 @@ test('semana victoriosa: el promedio con Bitácora suma para el gran premio comp
   await page.reload();
   await draw(page, PATTERN);
   await expect(page.getByRole('heading', { name: 'Día 7 de 90' })).toBeVisible();
-  // Del viernes 13 al sábado 7: el domingo 8 suma las compras y el sábado 7, lo de la casa.
+  // Del viernes 13 al sábado 7: el domingo 8 suma lo del fin de semana y la revisión; el sábado 7 ya lo tiene (vale uno de los dos).
   for (let i = 0; i < 7; i++) {
-    for (const name of [...CORE, ...(i === 5 ? ['Compras para la semana'] : i === 6 ? SATURDAY : [])]) await tap(page, name);
+    for (const name of [...CORE, ...(i === 5 ? [...WEEKEND, 'Revisión de la semana'] : [])]) await tap(page, name);
     if (i < 6) await page.getByRole('button', { name: 'Día anterior' }).click();
   }
   await page.locator('nav.nav').getByRole('button', { name: 'Premios' }).click();
@@ -272,10 +296,10 @@ test('modo viaje: solo cuenta lo que elegiste', async ({ page }) => {
   await expect(trip.getByRole('button', { name: /Lavar ropa/ })).toHaveAttribute('aria-pressed', 'false');
   await page.locator('nav.nav').getByRole('button', { name: 'Hoy' }).click();
   await expect(page.getByLabel('Porcentaje del día')).toContainText('Modo viaje hasta el');
-  await expect(page.getByRole('button', { name: /^Un caso en Atrium/ })).toContainText('no cuenta');
-  // 6 de los 9 que cuentan = 67 %.
-  for (const name of CORE.slice(0, 6)) await tap(page, name);
-  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 67%' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Lavar ropa/ })).toContainText(/no cuenta/i);
+  // 8 de los 13 que cuentan = 62 %.
+  for (const name of CORE.slice(0, 8)) await tap(page, name);
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 62%' })).toBeVisible();
 });
 
 test('historial: al empezar un ciclo nuevo queda el resumen del anterior', async ({ page }) => {
@@ -371,8 +395,8 @@ test('Focus Flow: marca Bloque profundo, Lectura y Gym y anota tu café-siesta',
     );
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect(page.getByRole('status').filter({ hasText: 'Desde Focus Flow: ✅ Bloque profundo, Lectura y Gym · ☕ tu siesta' })).toBeVisible();
-  for (const name of ['Bloque profundo sin celular', 'Lectura 30 min', 'Gym']) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('status').filter({ hasText: /Desde Focus Flow: ✅ Bloque profundo, Lectura.* y Gym · ☕ tu siesta/ })).toBeVisible();
+  for (const name of ['Bloque profundo sin celular', 'Lectura 15 min', 'Gym']) await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /Anki/ })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('region', { name: 'Mi sueño' })).toContainText('Siesta a las 14:05 · 20 min (Focus Flow)');
   // Si lo quitas a mano, no vuelve.
@@ -405,10 +429,11 @@ test('con Rachas: el sueño llega solo, lo confirmas con un toque y Rachas recib
   await expect(sleep).toContainText('lo calculó Rachas');
   await expect(sleep).not.toContainText('Rachas calculó');
   const avisos = () => page.evaluate(() => (window as unknown as { __got: string[] }).__got.filter((x) => x.includes('"kind":"avisos"')).map((x) => JSON.parse(x)));
-  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ manana: '06:05', noche: '22:00', cama: '23:30' });
+  // 3.15: la alarma es a las 05:15.
+  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ manana: '05:15', noche: '22:00', cama: '23:30' });
   await page.locator('nav.nav').getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('switch', { name: '😴 A la cama' }).click();
-  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ cama: null, manana: '06:05' });
+  await expect.poll(async () => (await avisos()).at(-1)).toMatchObject({ cama: null, manana: '05:15' });
 });
 
 test('sin permiso en Rachas: te ofrece activar el sueño automático', async ({ page }) => {
@@ -438,15 +463,20 @@ test('⭐: llegan de Bitácora, la escala se abre con 3 días y canjeas un premi
 
   await page.locator('nav.nav').getByRole('button', { name: 'Premios' }).click();
   await expect(page.getByRole('region', { name: 'Tu escala' })).toContainText('Con 3 días ganados seguidos abres 🥉 Bronce');
+  // Tu premio de 🥉 Bronce (10 ⭐).
+  await page.getByLabel('Nuevo premio').fill('Un antojo (helado, salteñas o un café)');
+  await page.getByLabel('Precio en Bs').fill('20');
+  await page.getByLabel('Escala del premio').selectOption('1');
+  await page.getByRole('button', { name: 'Agregar premio' }).click();
   await expect(page.getByLabel('Un antojo (helado, salteñas o un café)', { exact: true })).toContainText('🔒 Se abre en 🥉 Bronce');
 
-  // Tres días ganados seguidos (el núcleo; el sábado, también dos de la casa).
+  // Tres días ganados seguidos (los 13 de cada día).
   const winToday = async (extra: string[] = []) => {
     await page.locator('nav.nav').getByRole('button', { name: 'Hoy' }).click();
     for (const name of [...CORE, ...extra]) await tap(page, name);
     await expect(page.getByLabel('Porcentaje del día')).toContainText('¡Día ganado!');
   };
-  await winToday(SATURDAY.slice(0, 2));
+  await winToday();
   for (const day of ['2026-11-08', '2026-11-09']) {
     await page.clock.setFixedTime(new Date(`${day}T21:00:00-04:00`));
     await page.reload();
@@ -480,7 +510,7 @@ test('3.13 días especiales: Descanso solo cuenta dormir y la rutina; Aventura m
   await page.getByRole('button', { name: /^Rutina de la mañana/ }).click();
   await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 100%' })).toBeVisible();
   await page.getByRole('button', { name: 'Quitar' }).click();
-  await expect(page.getByLabel('Porcentaje del día')).toContainText('Meta: 65%');
+  await expect(page.getByLabel('Porcentaje del día')).toContainText('Meta: 60%');
 
   await page.getByRole('button', { name: /¿Día especial\?/ }).click();
   await page.getByRole('group', { name: 'Elige el día especial' }).getByRole('button', { name: '🏔️ Aventura' }).click();
@@ -500,27 +530,70 @@ test('3.13 días especiales: Descanso solo cuenta dormir y la rutina; Aventura m
   await expect(page.getByRole('group', { name: 'Elige el día especial' }).getByRole('button', { name: '🪂 Parapente' })).toBeVisible();
 });
 
-test('3.14: la lectura es un cronómetro de 30 min y la rutina de la noche tiene los pasos nuevos', async ({ page }) => {
+test('3.15: la lectura es un cronómetro de 15 min y la rutina de la noche tiene los pasos nuevos', async ({ page }) => {
   await onboard(page, { exam: false });
-  await page.getByRole('button', { name: '▶ Empezar cronómetro · 30 min' }).click();
-  const read = page.getByRole('dialog', { name: 'Lectura 30 min' });
+  await page.getByRole('button', { name: '▶ Empezar cronómetro · 15 min' }).click();
+  const read = page.getByRole('dialog', { name: 'Lectura 15 min' });
   await expect(read).toContainText('Leer');
-  await expect(read).toContainText('Te das 30 min');
-  await page.clock.fastForward('30:00');
+  await expect(read).toContainText('Te das 15 min');
+  await page.clock.fastForward('15:00');
   await read.getByRole('button', { name: '✓ Listo' }).click();
-  await expect(read).toContainText('Completada en 30 min');
-  await expect(read).not.toContainText('Empezaste');
+  await expect(read).toContainText('Completada en 15 min');
   await read.getByRole('button', { name: 'Listo', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Lectura 30 min/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Lectura 15 min/ })).toHaveAttribute('aria-pressed', 'true');
 
-  // En la noche, arriba: la rutina de la noche (35 min) sin «celular a cargar».
+  // En la noche, arriba: tachar el día, pasar lo de mañana al calendario, diario y alistarte (22 min).
   const night = page.getByRole('region', { name: 'Tu rutina de la noche' });
-  await expect(night).toContainText('Pendientes: decirlos o ponerlos en el calendario · Mochila y ropa lista · Repasar una materia');
-  await expect(night).not.toContainText('Celular');
-  await night.getByRole('button', { name: '▶ Empezar rutina guiada · 35 min' }).click();
+  await expect(night).toContainText('Tachar el día');
+  await expect(night).toContainText('Pasar lo de mañana al calendario');
+  await night.getByRole('button', { name: '▶ Empezar rutina guiada · 22 min' }).click();
   const run = page.getByRole('dialog', { name: 'Rutina de la noche' });
-  await expect(run).toContainText('Paso 1 de 3');
-  await expect(run).toContainText('Te das 10 min');
+  await expect(run).toContainText('Paso 1 de 4');
+  await expect(run).toContainText('Te das 2 min');
+});
+
+test('3.15: lugar, racha congelada, día libre y «Voy a descansar»', async ({ page }) => {
+  await onboard(page, { exam: false });
+  // Trabajo de viaje: sin gym ni compras; a BilleFlash solo va la moneda.
+  const place = page.getByRole('group', { name: 'Lugar' });
+  await place.getByRole('button', { name: /Trabajo de viaje/ }).click();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Compras de la semana/ })).toHaveCount(0);
+  const share = await page.evaluate(() => JSON.parse(localStorage.getItem('val-quirurgico.lugar') ?? '{}'));
+  expect(share).toMatchObject({ v: 1, lugar: 'viaje', moneda: 'PEN' });
+  expect(JSON.stringify(share)).not.toContain('Gym');
+  await place.getByRole('button', { name: /Casa Bolivia/ }).click();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toBeVisible();
+
+  // Gano el sábado; el domingo no marco nada; el lunes la racha está congelada, no perdida.
+  for (const name of CORE) await tap(page, name);
+  await page.clock.setFixedTime(new Date('2026-11-09T21:00:00-04:00'));
+  await page.reload();
+  await draw(page, PATTERN);
+  const frozen = page.getByRole('region', { name: 'Racha congelada' });
+  await expect(frozen).toContainText('¿Retomas tu racha?');
+  for (const name of CORE) await tap(page, name);
+  await expect(frozen).toHaveCount(0);
+
+  // Día libre: no cuenta nada (1 por semana).
+  await page.clock.setFixedTime(new Date('2026-11-10T21:00:00-04:00'));
+  await page.reload();
+  await draw(page, PATTERN);
+  await page.getByRole('button', { name: /Hoy es mi día libre/ }).click();
+  await expect(page.getByRole('region', { name: 'Día libre' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quitar el día libre' }).click();
+  await expect(page.getByRole('button', { name: /^Gym/ })).toBeVisible();
+
+  // La siesta, solo a mano: «Voy a descansar» y «Ya desperté».
+  await page.clock.setFixedTime(new Date('2026-11-11T07:00:00-04:00'));
+  await page.reload();
+  await draw(page, PATTERN);
+  const sleep = page.getByRole('region', { name: 'Mi sueño' });
+  await sleep.getByRole('button', { name: '😴 Voy a descansar' }).click();
+  await page.clock.setFixedTime(new Date('2026-11-11T07:25:00-04:00'));
+  await sleep.getByRole('button', { name: /Ya desperté/ }).click();
+  await expect(sleep).toContainText('Siesta a las 07:00 · 25 min');
 });
 
 test('3.14: tu audio suena en la rutina de la mañana, cifrado y solo en este teléfono', async ({ page }) => {
@@ -587,9 +660,9 @@ test('3.14 modo «volver»: después de 3 días sin marcar te recibe y te propon
   await back.getByRole('button', { name: 'Empezar semana de reinicio' }).click();
   await expect(back).toHaveCount(0);
   await expect(page.getByLabel('Porcentaje del día')).toContainText('Meta: 40%');
-  // 5 de los 9 del núcleo = 47 %: esta semana ya ganas el día.
-  for (const name of CORE.slice(0, 5)) await tap(page, name);
-  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 47%' })).toBeVisible();
+  // 6 de los 13 = 46 %: esta semana ya ganas el día.
+  for (const name of CORE.slice(0, 6)) await tap(page, name);
+  await expect(page.getByRole('status').filter({ hasText: '¡Día ganado! 46%' })).toBeVisible();
   // Al recargar no vuelve a salir.
   await page.reload();
   await draw(page, PATTERN);

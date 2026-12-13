@@ -11,6 +11,9 @@
  *
  * Desde la 3.14: los planes anteriores (`plans`), los días de cada hábito (`days`), la semana de reinicio (`restart`,
  * `backSeen`) y si reclamaste el gran premio (`grand.claimedAt`).
+ *
+ * Desde la 3.15: el lugar (`places`), `equal`, `goalBump`, los `places` y `either` de cada hábito, y en cada día
+ * `free` (día libre) y `napStart` (siesta en curso).
  */
 import type { AppState, DayLog, Habit } from './types';
 
@@ -24,6 +27,9 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
     let next = log;
     if (!log.routines && mine.routines) next = { ...next, routines: mine.routines };
     if (!log.sleep && mine.sleep) next = { ...next, sleep: mine.sleep };
+    // 3.15: día libre y la siesta en curso.
+    if (log.free === undefined && mine.free) next = { ...next, free: mine.free };
+    if (log.napStart === undefined && mine.napStart) next = { ...next, napStart: mine.napStart };
     if (next !== log) {
       days[d] = next;
       touched = true;
@@ -37,6 +43,8 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
       let next = h;
       if (!h.guide && mine?.guide) next = { ...next, guide: mine.guide };
       if (!h.days && mine?.days) next = { ...next, days: mine.days };
+      if (!h.places && mine?.places) next = { ...next, places: mine.places };
+      if (!h.either && mine?.either) next = { ...next, either: mine.either };
       if (next !== h) touched = true;
       return next;
     });
@@ -55,6 +63,19 @@ export function keepNewFields(remote: AppState, local: AppState | null | undefin
   const fa = [...new Set([...before, ...(s.focusApplied ?? [])])];
   if (fa.length !== before.length) {
     settings.focusApplied = fa.slice(-300);
+    touched = true;
+  }
+  // 3.15: todos valen igual, dónde estás y desde cuándo sube la meta.
+  if (!settings.equal && s.equal) {
+    settings.equal = s.equal;
+    touched = true;
+  }
+  if (!settings.places && s.places) {
+    settings.places = s.places;
+    touched = true;
+  }
+  if (!settings.goalBump && s.goalBump) {
+    settings.goalBump = s.goalBump;
     touched = true;
   }
   // 3.14: planes anteriores, semana de reinicio y el gran premio reclamado.

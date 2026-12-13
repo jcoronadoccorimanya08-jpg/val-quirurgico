@@ -17,6 +17,7 @@ import {
   neededToWin,
   segmentProgress,
   wonStreak,
+  streakInfo,
   type Days,
 } from '../src/lib/engine';
 import { buildReport } from '../src/lib/report';
@@ -162,7 +163,11 @@ describe('rachas', () => {
   it('días ganados seguidos (hoy sin marcar no rompe)', () => {
     const days = mark({}, ['2026-11-08', '2026-11-09'], CORE, EXTRAS.slice(0, 1));
     expect(wonStreak(s, days, '2026-11-10')).toBe(2);
-    expect(wonStreak(s, days, '2026-11-11')).toBe(0);
+    // 3.15: racha congelada: un día sin ganar no la corta; recién con 3 seguidos se reinicia.
+    expect(wonStreak(s, days, '2026-11-11')).toBe(2);
+    expect(streakInfo(s, days, '2026-11-11')).toEqual({ n: 2, frozen: true, missed: 1 });
+    expect(wonStreak(s, days, '2026-11-12')).toBe(2);
+    expect(wonStreak(s, days, '2026-11-13')).toBe(0);
   });
 
   it('por hábito', () => {

@@ -14,17 +14,44 @@
  *   El último tramo es más corto y su meta baja en lo que le falta para 7.
  */
 import { addDays, diffDays, maxDate, minDate, rangeDates, weekday, type ISODate } from './dates';
-import { AWAY_DAYS, DEFAULT_SPECIAL_TYPES, SICK_ITEMS, SICK_MAX_DAYS } from './config';
-import type { DayLog, Habit, HabitKind, PastPlan, Settings, SpecialDayType } from './types';
+import { AWAY_DAYS, DEFAULT_SPECIAL_TYPES, FREEZE_DAYS, GOAL_MAX, GOAL_STEP, GOAL_WEEKS, SICK_MAX_DAYS, sickItemsFor, TRIP_WASH } from './config';
+import type { DayLog, Habit, HabitKind, PastPlan, Place, Settings, SpecialDayType } from './types';
 
 export type Days = Record<ISODate, DayLog>;
 type Cycle = Pick<Settings, 'startDate' | 'cycleLength'>;
-type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip' | 'specialTypes' | 'specialDays' | 'plans' | 'restart'> & { vacation?: Habit[] };
+type Scoring = Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'exam' | 'trip' | 'specialTypes' | 'specialDays' | 'plans' | 'restart' | 'places' | 'equal'> & { vacation?: Habit[] };
 
 /** Con qué hábitos y pesos se calcula un día (3.14): el plan que tenía ese día, o el de ahora. */
-export type Plan = Pick<PastPlan, 'core' | 'extras' | 'coreWeight' | 'dayGoal'>;
+export type Plan = Pick<PastPlan, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'equal'>;
 
-export function planOn(s: Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'plans'>, date: ISODate): Plan {
+// ---------- Lugar (3.15) ----------
+
+/** Dónde estabas ese día (Casa Bolivia si nunca lo cambiaste). */
+export function placeOn(s: Pick<Settings, 'places'>, date: ISODate): Place {
+  let place: Place = 'bolivia';
+  let from = '';
+  for (const p of s.places ?? []) if (p.from <= date && p.from >= from) ((place = p.place), (from = p.from));
+  return place;
+}
+
+/** ¿Cuenta en ese lugar? (el gym no va en el viaje; las compras, solo en Casa Bolivia). */
+export function habitHere(h: Habit, place: Place): boolean {
+  return !h.places || h.places.includes(place);
+}
+
+/** ¿Aparece ese día? Le toca ese día de la semana y cuenta en el lugar donde estabas. */
+export function habitShown(s: Pick<Settings, 'places'>, h: Habit, date: ISODate): boolean {
+  return habitOnDay(h, date) && habitHere(h, placeOn(s, date));
+}
+
+/** El hábito como se hace en ese lugar: en el viaje, la ducha de la rutina de la mañana pasa a cara, dientes y barba. */
+export function habitFor(h: Habit, place: Place): Habit {
+  if (place !== 'viaje' || !h.guide?.steps.some((x) => /ducha/i.test(x.name))) return h;
+  const steps = h.guide.steps.map((x) => (/ducha/i.test(x.name) ? { ...TRIP_WASH } : x));
+  return { ...h, guide: { ...h.guide, steps } };
+}
+
+export function planOn(s: Pick<Settings, 'core' | 'extras' | 'coreWeight' | 'dayGoal' | 'plans' | 'equal'>, date: ISODate): Plan {
   let best: PastPlan | undefined;
   for (const p of s.plans ?? []) if (date <= p.until && (!best || p.until < best.until)) best = p;
   return best ?? s;
@@ -43,7 +70,7 @@ export interface Segment {
 
 export type CyclePhase = 'before' | 'active' | 'finished';
 export type SegmentStatus = 'future' | 'active' | 'won' | 'missed';
-export type DayState = 'won' | 'partial' | 'empty' | 'future' | 'outside';
+export type DayState = 'won' | 'partial' | 'empty' | 'future' | 'outside' | 'free';
 
 export interface SegmentProgress {
   segment: Segment;
@@ -103,15 +130,31 @@ export function isDone(days: Days, date: ISODate, _kind: HabitKind, id: string):
   return Boolean(log.core?.[id] || log.extra?.[id]);
 }
 
+/**
+ * 3.15: ¿cuenta como hecho ese día? Un hábito «sábado o domingo» (`either`) vale si lo hiciste cualquiera de esos
+ * días seguidos: lavar ropa el sábado también cumple el domingo.
+ */
+export function doneOn(days: Days, date: ISODate, h: Habit): boolean {
+  if (isDone(days, date, 'core', h.id)) return true;
+  return otherDayDone(days, date, h) !== null;
+}
+
+/** El día de al lado (de ese mismo fin de semana) en que lo hiciste, si es un hábito «sábado o domingo». */
+export function otherDayDone(days: Days, date: ISODate, h: Habit): ISODate | null {
+  if (!h.either || !h.days || h.days.length < 2) return null;
+  for (const d of [addDays(date, -1), addDays(date, 1)]) if (h.days.includes(weekday(d)) && isDone(days, d, 'core', h.id)) return d;
+  return null;
+}
+
 export function coreCount(days: Days, date: ISODate, core: Habit[]): number {
   let n = 0;
-  for (const h of core) if (isDone(days, date, 'core', h.id)) n++;
+  for (const h of core) if (doneOn(days, date, h)) n++;
   return n;
 }
 
 export function extraCount(days: Days, date: ISODate, extras: Habit[]): number {
   let n = 0;
-  for (const h of extras) if (isDone(days, date, 'extra', h.id)) n++;
+  for (const h of extras) if (doneOn(days, date, h)) n++;
   return n;
 }
 
@@ -150,7 +193,8 @@ export function habitActive(h: Habit, date: ISODate): boolean {
  * en exámenes, solo el núcleo; si no, todos. Siempre con el plan de ese día y solo los que le tocan.
  */
 export function countedHabits(s: Scoring, date: ISODate): { core: Habit[]; extras: Habit[] } {
-  const on = (h: Habit) => habitActive(h, date);
+  const place = placeOn(s, date);
+  const on = (h: Habit) => habitActive(h, date) && habitHere(h, place);
   const p = planOn(s, date);
   // Día especial (3.13): solo los hábitos de su lista (gana sobre el viaje y los exámenes).
   const sp = specialOn(s, date);
@@ -185,7 +229,10 @@ export function weights(s: Scoring, date: ISODate): { core: number; extra: numbe
   const { core, extras } = countedHabits(s, date);
   if (core.length === 0) return { core: 0, extra: extras.length ? 100 / extras.length : 0 };
   if (extras.length === 0) return { core: 100 / core.length, extra: 0 };
-  const cw = planOn(s, date).coreWeight;
+  const p = planOn(s, date);
+  // 3.15: todos valen igual.
+  if (p.equal) return { core: 100 / (core.length + extras.length), extra: 100 / (core.length + extras.length) };
+  const cw = p.coreWeight;
   return { core: cw / core.length, extra: (100 - cw) / extras.length };
 }
 
@@ -195,10 +242,29 @@ export function isSickDay(days: Days, date: ISODate): boolean {
   return Boolean(days[date]?.sick);
 }
 
+/** Los mínimos del modo enfermo de ese día (los de la 3.14 si ese día ya los usaste). */
+export function sickItemsOn(days: Days, date: ISODate) {
+  return sickItemsFor(days[date]?.sickDone);
+}
+
 /** Cuántos mínimos del modo enfermo hiciste ese día. */
 export function sickCount(days: Days, date: ISODate): number {
   const done = days[date]?.sickDone ?? {};
-  return SICK_ITEMS.filter((x) => done[x.id]).length;
+  return sickItemsOn(days, date).filter((x) => done[x.id]).length;
+}
+
+// ---------- Día libre (3.15) ----------
+
+/** Día libre planificado: no cuenta nada (ni suma ni resta) y la racha no se pierde. */
+export function isFreeDay(days: Days, date: ISODate): boolean {
+  return Boolean(days[date]?.free);
+}
+
+/** ¿Se puede poner de día libre? Uno por semana del ciclo. */
+export function canSetFree(s: Pick<Settings, 'startDate'>, days: Days, date: ISODate): boolean {
+  if (isFreeDay(days, date)) return true;
+  const w = weekOf(s.startDate, date);
+  return !Object.keys(days).some((d) => d !== date && days[d]?.free && weekOf(s.startDate, d) === w);
 }
 
 /** Días seguidos en modo enfermo que quedarían si ese día también lo fuera (contando los de antes y después). */
@@ -215,7 +281,7 @@ export function canSetSick(days: Days, date: ISODate): boolean {
 }
 
 export function dayPct(s: Scoring, days: Days, date: ISODate): number {
-  if (isSickDay(days, date)) return (sickCount(days, date) / SICK_ITEMS.length) * 100;
+  if (isSickDay(days, date)) return (sickCount(days, date) / sickItemsOn(days, date).length) * 100;
   const w = weights(s, date);
   const { core, extras } = countedHabits(s, date);
   return Math.min(100, coreCount(days, date, core) * w.core + extraCount(days, date, extras) * w.extra);
@@ -224,7 +290,7 @@ export function dayPct(s: Scoring, days: Days, date: ISODate): number {
 export function isWon(s: Scoring, days: Days, date: ISODate): boolean {
   if (days[date]?.wildcard) return true;
   // Enfermo: se gana solo con todos los mínimos.
-  if (isSickDay(days, date)) return sickCount(days, date) === SICK_ITEMS.length;
+  if (isSickDay(days, date)) return sickCount(days, date) === sickItemsOn(days, date).length;
   return dayPct(s, days, date) >= goalOn(s, date) - EPS;
 }
 
@@ -234,7 +300,7 @@ export function isWon(s: Scoring, days: Days, date: ISODate): boolean {
  */
 export function neededToWin(s: Scoring, days: Days, date: ISODate): { core: number; extra: number } | null {
   if (isWon(s, days, date)) return { core: 0, extra: 0 };
-  if (isSickDay(days, date)) return { core: SICK_ITEMS.length - sickCount(days, date), extra: 0 };
+  if (isSickDay(days, date)) return { core: sickItemsOn(days, date).length - sickCount(days, date), extra: 0 };
   const w = weights(s, date);
   const pct = dayPct(s, days, date);
   const goal = goalOn(s, date);
@@ -255,6 +321,7 @@ export function neededToWin(s: Scoring, days: Days, date: ISODate): { core: numb
 export function dayState(s: Cycle & Scoring, days: Days, date: ISODate, today: ISODate): DayState {
   if (date < s.startDate || date > cycleEnd(s)) return 'outside';
   if (date > today) return 'future';
+  if (isFreeDay(days, date)) return 'free';
   if (isWon(s, days, date)) return 'won';
   return dayPct(s, days, date) > 0 ? 'partial' : 'empty';
 }
@@ -283,11 +350,12 @@ export function segmentFor(segments: Segment[], date: ISODate): Segment | undefi
 export function segmentProgress(segment: Segment, s: Scoring, days: Days, today: ISODate): SegmentProgress {
   if (today < segment.start) return { segment, status: 'future', completed: 0, elapsed: 0 };
   const counted = rangeDates(segment.start, minDate(today, segment.end));
-  const completed = counted.filter((d) => isWon(s, days, d)).length;
+  // 3.15: el día libre no te quita la semana (cuenta como uno de los días que necesitas).
+  const completed = counted.filter((d) => isWon(s, days, d) || isFreeDay(days, d)).length;
   const elapsed = counted.length;
   if (completed >= segment.goal) return { segment, status: 'won', completed, elapsed };
   let open = 0;
-  if (today <= segment.end) open = (isWon(s, days, today) ? 0 : 1) + diffDays(today, segment.end);
+  if (today <= segment.end) open = (isWon(s, days, today) || isFreeDay(days, today) ? 0 : 1) + diffDays(today, segment.end);
   return { segment, status: completed + open >= segment.goal ? 'active' : 'missed', completed, elapsed };
 }
 
@@ -298,7 +366,7 @@ export function allSegmentProgress(s: Settings, days: Days, today: ISODate): Seg
 /** Porcentaje promedio de una semana (días que ya pasaron o son hoy). */
 export function segmentPct(seg: Segment, s: Scoring, days: Days, today: ISODate): number {
   if (today < seg.start) return 0;
-  const dates = rangeDates(seg.start, minDate(today, seg.end));
+  const dates = rangeDates(seg.start, minDate(today, seg.end)).filter((d) => !isFreeDay(days, d));
   if (!dates.length) return 0;
   return dates.reduce((sum, d) => sum + dayPct(s, days, d), 0) / dates.length;
 }
@@ -338,29 +406,74 @@ export function bestStreak(days: Days, kind: HabitKind, id: string, s: Cycle, to
   return best;
 }
 
-/** Días ganados seguidos. Si hoy todavía no está ganado, cuenta desde ayer. */
-export function wonStreak(s: Settings, days: Days, today: ISODate): number {
+export interface StreakInfo {
+  /** Días ganados de tu racha. */
+  n: number;
+  /** ❄️ Congelada: los últimos días no los ganaste, pero todavía no pasaron 3 seguidos. Ganas hoy y se descongela. */
+  frozen: boolean;
+  /** Días seguidos sin ganar justo antes (sin contar hoy). */
+  missed: number;
+}
+
+/**
+ * Racha de días ganados (3.15, «racha congelada», como en el ajedrez). Si no ganas un día, la racha no se pierde: se
+ * congela. Ganas el día y se descongela. Recién con 3 días seguidos sin ganar se reinicia. Los días libres se saltan.
+ * Si hoy todavía no está ganado, no cuenta en contra.
+ */
+export function streakInfo(s: Cycle & Scoring, days: Days, today: ISODate): StreakInfo {
   const ref = lastPlayableDay(s, today);
-  if (ref < s.startDate) return 0;
+  if (ref < s.startDate) return { n: 0, frozen: false, missed: 0 };
   let d = ref;
   if (ref === today && !isWon(s, days, d)) d = addDays(d, -1);
   let n = 0;
-  while (d >= s.startDate && isWon(s, days, d)) {
-    n++;
+  let gap = 0;
+  let trailing = 0;
+  while (d >= s.startDate) {
+    if (!isFreeDay(days, d)) {
+      if (isWon(s, days, d)) {
+        n++;
+        gap = 0;
+      } else {
+        gap++;
+        if (n === 0) trailing++;
+        if (gap >= FREEZE_DAYS) break;
+      }
+    }
     d = addDays(d, -1);
   }
-  return n;
+  if (trailing >= FREEZE_DAYS) return { n: 0, frozen: false, missed: trailing };
+  return { n, frozen: trailing > 0 && n > 0, missed: trailing };
+}
+
+/** Días ganados de tu racha (congelada o no). */
+export function wonStreak(s: Settings, days: Days, today: ISODate): number {
+  return streakInfo(s, days, today).n;
+}
+
+// ---------- La meta sube sola (3.15) ----------
+
+/**
+ * ¿Te toca subir la meta? Con 2 semanas ganadas seguidas (que ya terminaron y empezaron desde la última subida), la
+ * meta sube 5 %, hasta 85 %. Devuelve la meta nueva o null.
+ */
+export function goalBumpDue(s: Settings, days: Days, today: ISODate): number | null {
+  if (!s.goalBump || s.dayGoal >= GOAL_MAX) return null;
+  const done = buildSegments(s).filter((seg) => seg.start >= s.goalBump! && seg.end < today);
+  if (done.length < GOAL_WEEKS) return null;
+  const last = done.slice(-GOAL_WEEKS);
+  if (!last.every((seg) => segmentProgress(seg, s, days, today).status === 'won')) return null;
+  return Math.min(GOAL_MAX, Math.round(s.dayGoal) + GOAL_STEP);
 }
 
 // ---------- Estadísticas ----------
 
-/** Días que cuentan para promedios: los pasados, y hoy solo si ya tiene algo marcado. */
+/** Días que cuentan para promedios: los pasados, y hoy solo si ya tiene algo marcado. Los días libres no cuentan. */
 export function countedDays(s: Settings, days: Days, today: ISODate): ISODate[] {
   const ref = lastPlayableDay(s, today);
   if (ref < s.startDate) return [];
   const list = rangeDates(s.startDate, ref);
   if (ref === today && dayPct(s, days, today) === 0 && !days[today]?.wildcard) list.pop();
-  return list;
+  return list.filter((d) => !isFreeDay(days, d));
 }
 
 export interface CycleStats {
@@ -404,8 +517,8 @@ export function habitStats(s: Settings, days: Days, today: ISODate, kind: HabitK
   const counted = countedDays(s, days, today);
   const list = kind === 'core' ? s.core : s.extras;
   return list.map((habit) => {
-    const dates = counted.filter((d) => habitActive(habit, d));
-    const done = dates.filter((d) => isDone(days, d, kind, habit.id)).length;
+    const dates = counted.filter((d) => habitActive(habit, d) && habitHere(habit, placeOn(s, d)));
+    const done = dates.filter((d) => doneOn(days, d, habit)).length;
     return {
       habit,
       kind,
@@ -453,7 +566,7 @@ export function weeklyPcts(s: Settings, days: Days, today: ISODate): Record<ISOD
 export function hasMarks(log: DayLog | undefined): boolean {
   if (!log) return false;
   const any = (r: Record<string, boolean> | undefined) => Object.values(r ?? {}).some(Boolean);
-  return any(log.core) || any(log.extra) || Boolean(log.sick) || Boolean(log.wildcard);
+  return any(log.core) || any(log.extra) || Boolean(log.sick) || Boolean(log.wildcard) || Boolean(log.free);
 }
 
 /** Días seguidos sin marcar justo antes de hoy y el último día que marcaste. Si hoy ya marcaste algo: 0 (volviste). */

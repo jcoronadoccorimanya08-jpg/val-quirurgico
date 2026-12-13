@@ -3015,3 +3015,69 @@ a.btn {
 .back-card .btn-row {
   margin-top: 12px;
 }
+
+/* ---------- 3.15: plan de vacaciones ---------- */
+.place-card {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.place-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.place-chips .chip-btn {
+  flex: 1 1 auto;
+}
+.streak-pill.frozen {
+  border-color: var(--info);
+  background: color-mix(in srgb, var(--info) 14%, var(--surface));
+}
+.streak-pill.frozen span[aria-label] {
+  font-size: 18px;
+  color: inherit;
+}
+.frozen-card,
+.free-card {
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.frozen-card {
+  border-color: var(--info);
+}
+.guide-card {
+  margin-bottom: 12px;
+}
+.guide-card summary {
+  cursor: pointer;
+  font-weight: 650;
+  min-height: 32px;
+}
+.guide-card ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.heat .cell.num {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+}
+.heat .cell.num.s3 {
+  color: var(--accent-ink);
+}
+.heat .cell.free {
+  background: color-mix(in srgb, var(--info) 22%, transparent);
+}
+.nap-now {
+  display: grid;
+  gap: 6px;
+}
